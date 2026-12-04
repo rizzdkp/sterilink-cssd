@@ -8,6 +8,7 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "siap": "node scripts/siap.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
