@@ -28,15 +28,10 @@ Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di
 
 ## Sebelum tim agen mulai
 
-Kerjakan berurutan. Selama butir 1 belum selesai, setiap PR baru akan merah di pemeriksaan audit dependensi.
-
-1. **Merge PR #1** (`fix/audit-picomatch`) setelah di-review anggota lain. PR ini memperbaiki audit yang membuat CI `main` merah.
-2. **Perbarui PR #2** (`docs/pemilik-area`) ke `main` terbaru (tombol "Update branch" di GitHub), tunggu CI hijau, review, merge.
-3. **Merge PR serah terima ini** (aturan agen, pagar izin, dokumen ini).
-4. **Pemilik repo** menyalakan di Settings, Branches, aturan `main`:
-   - "Do not allow bypassing the above settings" (`enforce_admins`), agar token admin pun tidak bisa push langsung ke `main`. Agen yang berjalan di akun pemilik repo memakai token admin.
-   - "Require review from Code Owners", agar PR yang menyentuh suatu area wajib disetujui pemiliknya.
-5. Undang anggota ke-5, lalu ganti pemilik area E di `CONTRIBUTING.md` dan `.github/CODEOWNERS` lewat PR.
+1. **Merge PR serah terima** (`docs/handoff-agen`) setelah satu anggota lain menyetujuinya, dengan **Rebase and merge**. PR ini memuat perbaikan audit dependensi, perbaikan CI, pemilik area (CODEOWNERS), aturan agen, pagar izin dan dokumen ini. Sebelum PR ini masuk, setiap PR baru dari `main` akan merah di pemeriksaan audit.
+2. **Pemilik repo** menyalakan "Do not allow bypassing the above settings" (`enforce_admins`) di Settings, Branches, aturan `main`, agar token admin pun tidak bisa push langsung ke `main`. Agen yang berjalan di akun pemilik repo memakai token admin.
+3. Undang anggota ke-5, lalu ganti pemilik area E di `CONTRIBUTING.md` dan `.github/CODEOWNERS` lewat PR.
+4. Setelah setiap pola di CODEOWNERS punya pemilik selain penulis PR yang biasa menyentuhnya, nyalakan juga "Require review from Code Owners". Jangan lebih dulu: selama area A, E dan berkas bawaan hanya dimiliki @rizzdkp, PR milik @rizzdkp di area itu tidak bisa disetujui siapa pun karena penulis tidak boleh menyetujui PR sendiri. Sampai saat itu CODEOWNERS tetap meminta review pemilik area secara otomatis.
 
 ## Supaya log tercatat per akun
 
@@ -60,7 +55,7 @@ GitHub mencatat commit atas akun yang emailnya cocok dengan email commit, dan me
 | Pagar                                                          | Ditegakkan oleh                                | Bisa dilewati agen?                                                                                               |
 | -------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | PR wajib, 1 approval, status check, tanpa force push ke `main` | Proteksi branch GitHub (server)                | Tidak, setelah `enforce_admins` dinyalakan                                                                        |
-| Pemilik area wajib menyetujui                                  | CODEOWNERS + "Require review from Code Owners" | Tidak, setelah dinyalakan                                                                                         |
+| Pemilik area wajib menyetujui                                  | CODEOWNERS + "Require review from Code Owners" | Ya, sampai aturan itu dinyalakan (butir 4 di atas); sementara itu CODEOWNERS hanya meminta review                 |
 | Format, lint, tipe, tes, build, E2E, audit                     | CI                                             | Tidak                                                                                                             |
 | Pesan commit dan commit tertaut akun                           | Hook lokal + CI                                | Hook bisa dilewati di lokal, CI tidak                                                                             |
 | Larangan push ke `main`, merge, ubah identitas, baca rahasia   | `.claude/settings.json` (izin Claude Code)     | Ini pagar lokal untuk Claude Code saja. Agen lain wajib mengikuti AGENTS.md; penegak akhirnya tetap baris di atas |
