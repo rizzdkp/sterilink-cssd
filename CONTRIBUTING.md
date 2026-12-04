@@ -19,31 +19,19 @@ Bekerja bersama agen AI? Baca juga [AGENTS.md](AGENTS.md) untuk aturan agen dan 
    gh repo clone <pemilik>/sterilink-cssd
    ```
 
-3. **Atur identitas commit agar cocok dengan akun GitHub Anda.** Ini yang membuat log tercatat atas username Anda. Ambil email noreply dari GitHub, Settings, Emails (bentuknya `12345678+username@users.noreply.github.com`):
-
-   ```bash
-   git config user.name "username-github-anda"
-   ```
-
-   ```bash
-   git config user.email "12345678+username@users.noreply.github.com"
-   ```
-
-   Commit dengan email yang tidak terhubung ke akun GitHub akan **ditolak CI**, karena GitHub tidak bisa mengaitkannya ke username siapa pun.
-
-4. Pasang dependensi dan siapkan database lokal:
+3. Pasang dependensi lalu siapkan clone ini:
 
    ```bash
    pnpm install
    ```
 
    ```bash
-   pnpm db:setup
+   pnpm siap
    ```
 
-   `pnpm install` juga mengaktifkan hook git di `.githooks`: format dan lint diperiksa sebelum commit, pesan commit diperiksa saat commit.
+   `pnpm siap` menyetel identitas commit dari akun yang login di `gh` (username dan email noreply), sehingga log tercatat atas username Anda; lalu mengaktifkan hook git dan menyiapkan database lokal. Commit dengan email yang tidak terhubung ke akun GitHub akan **ditolak CI**. Cek tanpa mengubah apa pun: `pnpm siap --cek`.
 
-5. Muat data latihan bila butuh akun per peran untuk mencoba layar (lihat README bagian Data latihan), lalu `pnpm dev`.
+4. Muat data latihan bila butuh akun per peran untuk mencoba layar (lihat README bagian Data latihan), lalu `pnpm dev`.
 
 ## Alur kerja
 
@@ -121,13 +109,14 @@ Supaya hasilnya terasa ditulis satu orang:
 
 ## Perintah
 
-| Perintah                                     | Fungsi                                                           |
-| -------------------------------------------- | ---------------------------------------------------------------- |
-| `pnpm dev`                                   | Server pengembangan                                              |
-| `pnpm check`                                 | Format, lint, typecheck, tes unit dan integrasi (sama dengan CI) |
-| `pnpm format` / `pnpm lint:fix`              | Merapikan otomatis                                               |
-| `pnpm build` lalu `pnpm test:e2e`            | Build produksi dan tes Playwright                                |
-| `pnpm exec prisma migrate dev --name <nama>` | Membuat migrasi setelah mengubah `prisma/schema.prisma`          |
+| Perintah                                     | Fungsi                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| `pnpm siap`                                  | Menyetel identitas commit dari akun `gh`, hook git, database lokal |
+| `pnpm dev`                                   | Server pengembangan                                                |
+| `pnpm check`                                 | Format, lint, typecheck, tes unit dan integrasi (sama dengan CI)   |
+| `pnpm format` / `pnpm lint:fix`              | Merapikan otomatis                                                 |
+| `pnpm build` lalu `pnpm test:e2e`            | Build produksi dan tes Playwright                                  |
+| `pnpm exec prisma migrate dev --name <nama>` | Membuat migrasi setelah mengubah `prisma/schema.prisma`            |
 
 ## Melihat kontribusi
 

@@ -2,6 +2,24 @@
 
 Dokumen ini untuk setiap anggota yang mulai bekerja di repo ini, baik sendiri maupun bersama agen AI. Aturan teknis untuk agen ada di [AGENTS.md](../AGENTS.md); aturan tim ada di [CONTRIBUTING.md](../CONTRIBUTING.md); lingkup produk di [CSSD-Master/PRD-MASTER.md](../CSSD-Master/PRD-MASTER.md).
 
+## Mulai dalam empat langkah
+
+Untuk setiap anggota, di laptopnya sendiri:
+
+```bash
+gh auth login
+```
+
+```bash
+gh repo clone rizzdkp/sterilink-cssd
+```
+
+```bash
+cd sterilink-cssd && pnpm install && pnpm siap
+```
+
+Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di bagian "Memberi tugas ke agen" di bawah. Selesai. Sisanya (format, lint, tes, pesan commit, akun penulis) dicek otomatis oleh hook dan CI.
+
 ## Posisi saat ini
 
 - Produk v2.0: P-01 sampai P-18 selesai dan dibuktikan tes (PRD bagian 5). Tes: Vitest unit dan integrasi, Playwright E2E dengan axe.
@@ -25,26 +43,7 @@ Kerjakan berurutan. Selama butir 1 belum selesai, setiap PR baru akan merah di p
 GitHub mencatat commit atas akun yang emailnya cocok dengan email commit, dan mencatat PR, review, serta merge atas akun yang login di `gh`. Agen tidak punya akun sendiri; ia bekerja atas nama manusia yang menjalankannya. Karena itu:
 
 1. **Setiap anggota menjalankan agennya di mesin dan login GitHub-nya sendiri.** Jangan berbagi satu akun atau satu token untuk beberapa orang, dan jangan menjalankan agen milik anggota A dengan login anggota B.
-2. Di setiap clone, sekali saja:
-
-   ```bash
-   gh auth login
-   ```
-
-   ```bash
-   git config user.name "username-github-anda"
-   ```
-
-   ```bash
-   git config user.email "12345678+username@users.noreply.github.com"
-   ```
-
-   ```bash
-   pnpm install
-   ```
-
-   `pnpm install` memasang hook git. Agen dilarang mengubah `user.name`, `user.email` dan `core.hooksPath` (lihat `.claude/settings.json`).
-
+2. Di setiap clone, sekali saja, jalankan `pnpm siap` (lihat "Mulai dalam empat langkah"). Perintah ini mengambil username dan email noreply dari akun yang login di `gh`, jadi identitas commit tidak bisa salah ketik. Agen dilarang mengubah `user.name`, `user.email` dan `core.hooksPath` sendiri.
 3. **Commit agen dibedakan dari commit tangan lewat trailer.** Biarkan trailer atribusi bawaan alat agen (misalnya `Co-Authored-By:` dari Claude Code) tetap di pesan commit. Di GitHub, commit tetap tercatat atas akun anggota, dan trailer menunjukkan bahwa agen ikut menulisnya.
 4. CI menolak PR yang berisi commit tanpa akun GitHub terkait, jadi kesalahan identitas ketahuan sebelum merge.
 5. Rekap kontribusi per orang: GitHub, Insights, Contributors, atau `git shortlog -sne main`.
