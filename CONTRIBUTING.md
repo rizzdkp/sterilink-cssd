@@ -4,6 +4,8 @@ Proyek ini dikerjakan lima orang. Aturan di sini menjaga dua hal: kode tetap kon
 
 Lingkup produk dan status requirement ada di [CSSD-Master/PRD-MASTER.md](CSSD-Master/PRD-MASTER.md). Bila ragu apakah sebuah perubahan termasuk lingkup, cek di sana dulu.
 
+Bekerja bersama agen AI? Baca juga [AGENTS.md](AGENTS.md) untuk aturan agen dan [docs/HANDOFF.md](docs/HANDOFF.md) untuk setup per akun, pembagian kerja antar agen, dan backlog.
+
 ## Persiapan sekali per anggota
 
 1. Pasang Node.js 22 (lihat `.nvmrc`), pnpm 9, Git, dan [GitHub CLI](https://cli.github.com/).
