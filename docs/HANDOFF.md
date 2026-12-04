@@ -1,0 +1,92 @@
+# Serah terima ke tim dan tim agen
+
+Dokumen ini untuk setiap anggota yang mulai bekerja di repo ini, baik sendiri maupun bersama agen AI. Aturan teknis untuk agen ada di [AGENTS.md](../AGENTS.md); aturan tim ada di [CONTRIBUTING.md](../CONTRIBUTING.md); lingkup produk di [CSSD-Master/PRD-MASTER.md](../CSSD-Master/PRD-MASTER.md).
+
+## Mulai dalam empat langkah
+
+Untuk setiap anggota, di laptopnya sendiri:
+
+```bash
+gh auth login
+```
+
+```bash
+gh repo clone rizzdkp/sterilink-cssd
+```
+
+```bash
+cd sterilink-cssd && pnpm install && pnpm siap
+```
+
+Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di bagian "Memberi tugas ke agen" di bawah. Selesai. Sisanya (format, lint, tes, pesan commit, akun penulis) dicek otomatis oleh hook dan CI.
+
+## Posisi saat ini
+
+- Produk v2.0: P-01 sampai P-18 selesai dan dibuktikan tes (PRD bagian 5). Tes: Vitest unit dan integrasi, Playwright E2E dengan axe.
+- Gerbang go-live G1–G5 **belum** lulus dan bukan keputusan tim pengembang (PRD bagian 8).
+- `main` dilindungi: PR wajib, 1 approval, 3 status check (pesan dan penulis commit; format, lint, tipe, tes; build dan E2E), riwayat linear, force push dan hapus branch diblokir.
+
+## Sebelum tim agen mulai
+
+1. **Merge PR serah terima** (`docs/handoff-agen`) setelah satu anggota lain menyetujuinya, dengan **Rebase and merge**. PR ini memuat perbaikan audit dependensi, perbaikan CI, pemilik area (CODEOWNERS), aturan agen, pagar izin dan dokumen ini. Sebelum PR ini masuk, setiap PR baru dari `main` akan merah di pemeriksaan audit.
+2. **Pemilik repo** menyalakan "Do not allow bypassing the above settings" (`enforce_admins`) di Settings, Branches, aturan `main`, agar token admin pun tidak bisa push langsung ke `main`. Agen yang berjalan di akun pemilik repo memakai token admin.
+3. Undang anggota ke-5, lalu ganti pemilik area E di `CONTRIBUTING.md` dan `.github/CODEOWNERS` lewat PR.
+4. Setelah setiap pola di CODEOWNERS punya pemilik selain penulis PR yang biasa menyentuhnya, nyalakan juga "Require review from Code Owners". Jangan lebih dulu: selama area A, E dan berkas bawaan hanya dimiliki @rizzdkp, PR milik @rizzdkp di area itu tidak bisa disetujui siapa pun karena penulis tidak boleh menyetujui PR sendiri. Sampai saat itu CODEOWNERS tetap meminta review pemilik area secara otomatis.
+
+## Supaya log tercatat per akun
+
+GitHub mencatat commit atas akun yang emailnya cocok dengan email commit, dan mencatat PR, review, serta merge atas akun yang login di `gh`. Agen tidak punya akun sendiri; ia bekerja atas nama manusia yang menjalankannya. Karena itu:
+
+1. **Setiap anggota menjalankan agennya di mesin dan login GitHub-nya sendiri.** Jangan berbagi satu akun atau satu token untuk beberapa orang, dan jangan menjalankan agen milik anggota A dengan login anggota B.
+2. Di setiap clone, sekali saja, jalankan `pnpm siap` (lihat "Mulai dalam empat langkah"). Perintah ini mengambil username dan email noreply dari akun yang login di `gh`, jadi identitas commit tidak bisa salah ketik. Agen dilarang mengubah `user.name`, `user.email` dan `core.hooksPath` sendiri.
+3. **Commit agen dibedakan dari commit tangan lewat trailer.** Biarkan trailer atribusi bawaan alat agen (misalnya `Co-Authored-By:` dari Claude Code) tetap di pesan commit. Di GitHub, commit tetap tercatat atas akun anggota, dan trailer menunjukkan bahwa agen ikut menulisnya.
+4. CI menolak PR yang berisi commit tanpa akun GitHub terkait, jadi kesalahan identitas ketahuan sebelum merge.
+5. Rekap kontribusi per orang: GitHub, Insights, Contributors, atau `git shortlog -sne main`.
+
+## Membagi kerja antar agen
+
+- **Issue adalah kunci.** Sebelum agen mulai, manusia membuat atau memilih issue lalu meng-assign dirinya: `gh issue edit <n> --add-assignee @me`. Satu issue hanya dikerjakan satu agen.
+- **Jangan dua agen di berkas yang sama.** Pakai tabel area di CONTRIBUTING.md. Tugas lintas area (misalnya skema plus layar) dipecah: skema dan `src/server` lebih dulu, layar menyusul di PR berikutnya.
+- **Satu agen, satu branch, satu worktree.** Bila satu orang menjalankan beberapa agen sekaligus, setiap agen bekerja di `git worktree` sendiri agar tidak saling menimpa.
+- **Review tetap oleh manusia.** Agen membuka PR; pemilik area membaca diff, menjalankan alur di layar bila menyentuh UI, lalu menyetujui. Agen tidak me-merge.
+
+## Yang dijaga mesin, dan yang dijaga orang
+
+| Pagar                                                          | Ditegakkan oleh                                | Bisa dilewati agen?                                                                                               |
+| -------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| PR wajib, 1 approval, status check, tanpa force push ke `main` | Proteksi branch GitHub (server)                | Tidak, setelah `enforce_admins` dinyalakan                                                                        |
+| Pemilik area wajib menyetujui                                  | CODEOWNERS + "Require review from Code Owners" | Ya, sampai aturan itu dinyalakan (butir 4 di atas); sementara itu CODEOWNERS hanya meminta review                 |
+| Format, lint, tipe, tes, build, E2E, audit                     | CI                                             | Tidak                                                                                                             |
+| Pesan commit dan commit tertaut akun                           | Hook lokal + CI                                | Hook bisa dilewati di lokal, CI tidak                                                                             |
+| Larangan push ke `main`, merge, ubah identitas, baca rahasia   | `.claude/settings.json` (izin Claude Code)     | Ini pagar lokal untuk Claude Code saja. Agen lain wajib mengikuti AGENTS.md; penegak akhirnya tetap baris di atas |
+| Nilai klinis dari Master, gerbang G1–G5                        | Review manusia                                 | Ya. Inilah alasan review manusia tidak boleh dilewati                                                             |
+
+## Backlog siap diambil
+
+Diturunkan dari PRD bagian 6 dan 10. Buat issue per butir sebelum dikerjakan.
+
+| Butir                                                          | Area     | Catatan                                                                      |
+| -------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------- |
+| Lampiran bukti siklus (cetakan mesin, foto BI) dengan checksum | B lalu C | Skema dan penyimpanan berkas dulu; batas ukuran dan tipe berkas di server    |
+| Reservasi paket untuk permintaan sebelum dikirim               | B lalu C | Satu pemenang saat dua petugas mengambil paket yang sama (`expectedVersion`) |
+| Manifest retur multi-tray dari unit                            | B lalu C | Selisih tetap wajib catatan seperti P-07                                     |
+| Versi resep set yang eksplisit                                 | B        | Inspeksi merujuk versi resep, bukan salinan nama dan jumlah                  |
+| Notifikasi recall otomatis ke unit                             | D        | Kanal notifikasi diputuskan RS; mulai dari notifikasi di aplikasi            |
+| Dasbor tren laporan                                            | D        | Pembilang dan penyebut tetap ditampilkan                                     |
+| Observabilitas (metrik, alarm) dan uji restore terjadwal       | A        | Uji restore nyata tetap tugas TI RS (P-17)                                   |
+| SSO/IdP rumah sakit                                            | A        | Menunggu keputusan dan data IdP dari RS                                      |
+| Migrasi PostgreSQL                                             | B        | Hanya bila RS memakai lebih dari satu server atau volume besar               |
+| Adapter printer label, impor mesin, RME/SATUSEHAT              | A, B     | Terblokir: menunggu spesifikasi vendor dan kontrak                           |
+
+Pekerjaan non-kode yang tetap milik manusia: uji beban sebelum go-live, uji pembaca layar manual, UAT per peran, dan seluruh gerbang G1–G5.
+
+## Memberi tugas ke agen
+
+Contoh perintah awal yang cukup untuk agen di repo ini:
+
+```text
+Kerjakan issue #<n>. Baca AGENTS.md dan docs/HANDOFF.md dulu.
+Buat branch dari origin/main, tulis tes lebih dulu, jalankan pnpm check
+(dan pnpm build + pnpm test:e2e bila menyentuh layar), lalu buka PR yang
+menautkan issue. Jangan merge. Laporkan hasil perintah apa adanya.
+```

@@ -32,7 +32,8 @@ tests/e2e/.auth/
 # Alat lokal di mesin pengembang
 .data/
 .agents/
-.claude/
+.claude/*
+!.claude/settings.json
 skills-lock.json
 .impeccable/review/
 .impeccable/live/

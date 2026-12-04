@@ -77,7 +77,7 @@ Semua opsional. Isi lewat variabel lingkungan layanan.
 - Akun nonaktif tidak bisa masuk; perubahan peran atau penonaktifan mencabut sesi seketika.
 - Setiap aksi diperiksa kapabilitas peran dan lingkup fasilitas/unit di server, dalam transaksi, dan tercatat di audit atas nama orangnya.
 - Ekspor CSV dinetralkan dari formula injection dan tercatat di audit.
-- `pnpm audit --prod`: tidak ada kerentanan yang diketahui pada dependensi produksi saat rilis ini.
+- `pnpm audit --prod`: tidak ada kerentanan yang diketahui pada dependensi produksi saat rilis ini, tanpa pengecualian. Dua paket turunan Prisma dipaksa ke versi perbaikan lewat `pnpm.overrides` di `package.json`: `cross-spawn` ≥ 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh) dan `effect` ≥ 3.22.6 (GHSA-7589-6fvf-x4pw). Hapus override itu begitu Prisma sendiri memakai versi tersebut.
 
 ## Pencatatan saat sistem mati
 

@@ -4,6 +4,8 @@ Proyek ini dikerjakan lima orang. Aturan di sini menjaga dua hal: kode tetap kon
 
 Lingkup produk dan status requirement ada di [CSSD-Master/PRD-MASTER.md](CSSD-Master/PRD-MASTER.md). Bila ragu apakah sebuah perubahan termasuk lingkup, cek di sana dulu.
 
+Bekerja bersama agen AI? Baca juga [AGENTS.md](AGENTS.md) untuk aturan agen dan [docs/HANDOFF.md](docs/HANDOFF.md) untuk setup per akun, pembagian kerja antar agen, dan backlog.
+
 ## Persiapan sekali per anggota
 
 1. Pasang Node.js 22 (lihat `.nvmrc`), pnpm 9, Git, dan [GitHub CLI](https://cli.github.com/).
@@ -17,31 +19,19 @@ Lingkup produk dan status requirement ada di [CSSD-Master/PRD-MASTER.md](CSSD-Ma
    gh repo clone <pemilik>/sterilink-cssd
    ```
 
-3. **Atur identitas commit agar cocok dengan akun GitHub Anda.** Ini yang membuat log tercatat atas username Anda. Ambil email noreply dari GitHub, Settings, Emails (bentuknya `12345678+username@users.noreply.github.com`):
-
-   ```bash
-   git config user.name "username-github-anda"
-   ```
-
-   ```bash
-   git config user.email "12345678+username@users.noreply.github.com"
-   ```
-
-   Commit dengan email yang tidak terhubung ke akun GitHub akan **ditolak CI**, karena GitHub tidak bisa mengaitkannya ke username siapa pun.
-
-4. Pasang dependensi dan siapkan database lokal:
+3. Pasang dependensi lalu siapkan clone ini:
 
    ```bash
    pnpm install
    ```
 
    ```bash
-   pnpm db:setup
+   pnpm siap
    ```
 
-   `pnpm install` juga mengaktifkan hook git di `.githooks`: format dan lint diperiksa sebelum commit, pesan commit diperiksa saat commit.
+   `pnpm siap` menyetel identitas commit dari akun yang login di `gh` (username dan email noreply), sehingga log tercatat atas username Anda; lalu mengaktifkan hook git dan menyiapkan database lokal. Commit dengan email yang tidak terhubung ke akun GitHub akan **ditolak CI**. Cek tanpa mengubah apa pun: `pnpm siap --cek`.
 
-5. Muat data latihan bila butuh akun per peran untuk mencoba layar (lihat README bagian Data latihan), lalu `pnpm dev`.
+4. Muat data latihan bila butuh akun per peran untuk mencoba layar (lihat README bagian Data latihan), lalu `pnpm dev`.
 
 ## Alur kerja
 
@@ -93,15 +83,15 @@ Contoh: `feat(stok): tarik paket kedaluwarsa dari rak`, `fix(label): cetak ulang
 
 Setiap area punya satu pemilik yang menjadi reviewer utama. Semua anggota boleh mengubah area mana pun, tetapi PR yang menyentuh suatu area perlu disetujui pemiliknya.
 
-| Area                     | Lingkup kode                                                                                | Pemilik   |
-| ------------------------ | ------------------------------------------------------------------------------------------- | --------- |
-| A. Platform dan keamanan | `src/server/auth.ts`, `identity.ts`, `accounts.ts`, `backup.ts`, `src/proxy.ts`, `.github/` | Anggota 1 |
-| B. Data dan alur domain  | `prisma/`, `src/server/workflow.ts`, `master.ts`, `src/server/queue/`                       | Anggota 2 |
-| C. Layar operasional     | `src/app/cssd/` antrean, penerimaan, batch, stok, distribusi, permintaan                    | Anggota 3 |
-| D. Supervisi dan admin   | `src/app/cssd/admin`, `reports`, `audit`, `trace`, `recalls`, `src/server/reports.ts`       | Anggota 4 |
-| E. Mutu, tes dan dokumen | `tests/`, `CSSD-Master/`, `README.md`, `DESIGN.md`                                          | Anggota 5 |
+| Area                     | Lingkup kode                                                                                | Pemilik                           |
+| ------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------- |
+| A. Platform dan keamanan | `src/server/auth.ts`, `identity.ts`, `accounts.ts`, `backup.ts`, `src/proxy.ts`, `.github/` | @rizzdkp                          |
+| B. Data dan alur domain  | `prisma/`, `src/server/workflow.ts`, `master.ts`, `src/server/queue/`                       | @palapip16 (Nouval)               |
+| C. Layar operasional     | `src/app/cssd/` antrean, penerimaan, batch, stok, distribusi, permintaan                    | @androoo30 (Leandro)              |
+| D. Supervisi dan admin   | `src/app/cssd/admin`, `reports`, `audit`, `trace`, `recalls`, `src/server/reports.ts`       | @ShareMen216 (Faiz)               |
+| E. Mutu, tes dan dokumen | `tests/`, `CSSD-Master/`, `README.md`, `DESIGN.md`                                          | anggota ke-5 (sementara @rizzdkp) |
 
-Nama pemilik diisi dengan username GitHub, dan dicerminkan di `.github/CODEOWNERS` agar GitHub meminta review otomatis.
+Pemilik dicerminkan di `.github/CODEOWNERS`, sehingga GitHub otomatis meminta review pemilik area yang tersentuh PR. Pembagian bisa diubah lewat PR yang memperbarui tabel ini dan CODEOWNERS sekaligus.
 
 ## Aturan kode
 
@@ -119,13 +109,14 @@ Supaya hasilnya terasa ditulis satu orang:
 
 ## Perintah
 
-| Perintah                                     | Fungsi                                                           |
-| -------------------------------------------- | ---------------------------------------------------------------- |
-| `pnpm dev`                                   | Server pengembangan                                              |
-| `pnpm check`                                 | Format, lint, typecheck, tes unit dan integrasi (sama dengan CI) |
-| `pnpm format` / `pnpm lint:fix`              | Merapikan otomatis                                               |
-| `pnpm build` lalu `pnpm test:e2e`            | Build produksi dan tes Playwright                                |
-| `pnpm exec prisma migrate dev --name <nama>` | Membuat migrasi setelah mengubah `prisma/schema.prisma`          |
+| Perintah                                     | Fungsi                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| `pnpm siap`                                  | Menyetel identitas commit dari akun `gh`, hook git, database lokal |
+| `pnpm dev`                                   | Server pengembangan                                                |
+| `pnpm check`                                 | Format, lint, typecheck, tes unit dan integrasi (sama dengan CI)   |
+| `pnpm format` / `pnpm lint:fix`              | Merapikan otomatis                                                 |
+| `pnpm build` lalu `pnpm test:e2e`            | Build produksi dan tes Playwright                                  |
+| `pnpm exec prisma migrate dev --name <nama>` | Membuat migrasi setelah mengubah `prisma/schema.prisma`            |
 
 ## Melihat kontribusi
 
