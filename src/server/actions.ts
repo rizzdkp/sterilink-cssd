@@ -258,6 +258,7 @@ export const saveSetAction: Action = async (_previous, form) =>
       description: text(form, 'description'),
       shelfLifeDays: int(form, 'shelfLifeDays'),
       components: names.map((name, index) => ({ name, quantity: quantities[index] ?? Number.NaN })),
+      expectedVersion: form.has('id') ? int(form, 'version') : undefined,
     });
     return `Set ${setCode} disimpan.`;
   });

@@ -136,7 +136,7 @@ async function main() {
             name: item.name,
             description: item.description,
             shelfLifeDays: 30,
-            components: { create: components },
+            recipes: { create: { version: 1, createdBy: SEED_ACTOR, components: { create: components } } },
           },
         });
         sets.set(item.name, { id: set.id, total: components.reduce((sum, row) => sum + row.quantity, 0) });

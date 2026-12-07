@@ -75,7 +75,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | P-01 | Wizard pemasangan pertama | Database kosong membuka wizard; setelah fasilitas dan admin dibuat, wizard tertutup permanen | Selesai | E: wizard tertutup setelah dipasang |
 | P-02 | Login, logout, ganti sandi, sesi 12 jam | Percobaan salah dibatasi; akun nonaktif tidak bisa masuk; sesi dicabut saat akun dinonaktifkan | Selesai | I: akun pengguna; E: login dan arahan kembali |
 | P-03 | Kelola pengguna | Admin membuat akun dengan sandi awal; wajib ganti saat masuk pertama; nonaktifkan dan atur ulang sandi; admin aktif terakhir dilindungi | Selesai | I: akun pengguna; E: admin membuat akun |
-| P-04 | Master: unit, rak, mesin, set dan komponen, tray | Kode unik per fasilitas; perubahan diaudit; item terpakai dinonaktifkan, bukan dihapus | Selesai | I: master; E: set, komponen, tray |
+| P-04 | Master: unit, rak, mesin, set dan komponen, tray | Kode unik per fasilitas; perubahan diaudit; item terpakai dinonaktifkan, bukan dihapus; perubahan isi set membuat versi resep baru tanpa mengubah versi lama | Selesai | I: master, versi resep set; E: set, komponen, tray |
 | P-05 | Kebijakan bukti per metode dan masa simpan | Indikator wajib per metode; tanpa kebijakan siklus tidak bisa selesai; indikator tak wajib tidak menahan pelepasan | Selesai | I: T03 dan P-05 |
 | P-06 | Permintaan unit | Unit meminta set; distribusi memenuhi sebagian atau penuh; status terbuka/sebagian/terpenuhi/batal; lingkup unit dijaga | Selesai | I: P-06; E: permintaan dipenuhi dari stok |
 | P-07 | Penerimaan dan dekontaminasi | Satu proses aktif per tray; selisih wajib catatan; percobaan gagal tetap tercatat | Selesai | I: T05 |
@@ -95,7 +95,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 
 | v1.0 | Cakupan | Dipenuhi oleh | Sisa pekerjaan |
 | --- | --- | --- | --- |
-| CSSD-01 Master | Lokasi, set, komponen, mesin, kebijakan | P-04, P-05 | Versi resep set yang eksplisit; saat ini inspeksi menyimpan salinan nama dan jumlah komponen |
+| CSSD-01 Master | Lokasi, set, komponen, mesin, kebijakan | P-04, P-05 | Selesai; isi set diversikan (versi resep), kasus dan inspeksi merujuk versi yang berlaku saat tray diterima |
 | CSSD-02 Permintaan, manifest | Permintaan, penerimaan, selisih | P-06, P-07 | Manifest retur multi-tray dari unit |
 | CSSD-03 Dekontaminasi, rework | Percobaan tertaut, gagal tetap terlihat | P-07, P-08 | Selesai |
 | CSSD-04 Checklist, label | Isi aktual per komponen, label unik, cetak ulang | P-08, P-09 | Selesai |

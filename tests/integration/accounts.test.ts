@@ -130,8 +130,12 @@ describe('master', () => {
         { name: 'Gunting', quantity: 1 },
       ],
     });
-    const set = await prisma.setTemplate.findFirstOrThrow({ where: { code: 'SET-TES' }, include: { components: true } });
-    expect(set.components.map((item) => [item.name, item.quantity])).toEqual([
+    const set = await prisma.setTemplate.findFirstOrThrow({
+      where: { code: 'SET-TES' },
+      include: { recipes: { include: { components: { orderBy: { sortOrder: 'asc' } } } } },
+    });
+    expect(set.recipes.map((item) => item.version)).toEqual([1]);
+    expect(set.recipes[0]?.components.map((item) => [item.name, item.quantity])).toEqual([
       ['Klem', 2],
       ['Gunting', 1],
     ]);

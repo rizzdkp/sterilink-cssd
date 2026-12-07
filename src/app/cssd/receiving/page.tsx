@@ -65,7 +65,7 @@ function CaseActions({ row, canClean, canInspect, canPack }: { row: CaseRow; can
               </tr>
             </thead>
             <tbody>
-              {row.tray.setTemplate.components.map((component) => (
+              {row.recipe.components.map((component) => (
                 <tr key={component.id}>
                   <th scope="row">
                     <input type="hidden" name="componentId" value={component.id} />
@@ -215,7 +215,7 @@ export default async function ReceivingPage() {
                       <div className="case-row__meta">
                         <span className="strong">{row.tray.setTemplate.name}</span>
                         <span className="muted">
-                          Dari {row.originUnit.code}, komponen {row.actualCount} dari {row.expectedCount}
+                          Dari {row.originUnit.code}, resep versi {row.recipe.version}, komponen {row.actualCount} dari {row.expectedCount}
                           {row.conditionNote ? `. ${row.conditionNote}` : ''}
                         </span>
                         {failedRuns > 0 || lastInspection?.outcome === 'FAIL' ? (

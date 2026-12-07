@@ -268,16 +268,18 @@ model Unit {
 }
 
 model SetTemplate {
-  id            String         @id @default(uuid())
+  id            String        @id @default(uuid())
   facilityId    String
-  facility      Facility       @relation(fields: [facilityId], references: [id])
+  facility      Facility      @relation(fields: [facilityId], references: [id])
   code          String
   name          String
   description   String
   // Masa simpan paket steril (hari) sesuai SOP kemasan RS.
   shelfLifeDays Int
-  active        Boolean        @default(true)
-  components    SetComponent[]
+  active        Boolean       @default(true)
+  // Penanda perubahan bersamaan di layar Master (expectedVersion), bukan versi resep.
+  version       Int           @default(1)
+  recipes       SetRecipe[]
   loads         Load[]
   trays         Tray[]
   packages      Package[]
@@ -286,17 +288,33 @@ model SetTemplate {
   @@unique([facilityId, code])
 }
 
-// Isi set per komponen: dasar penerimaan dan inspeksi.
-model SetComponent {
-  id            String           @id @default(uuid())
+// Versi resep set (isi komponen). Tidak pernah diubah atau dihapus: setiap revisi
+// isi di Master membuat versi baru. Resep yang berlaku = versi tertinggi.
+model SetRecipe {
+  id            String             @id @default(uuid())
   setTemplateId String
-  setTemplate   SetTemplate      @relation(fields: [setTemplateId], references: [id])
-  name          String
-  quantity      Int
-  sortOrder     Int
-  lines         InspectionLine[]
+  setTemplate   SetTemplate        @relation(fields: [setTemplateId], references: [id])
+  version       Int
+  createdBy     String
+  createdAt     DateTime           @default(now())
+  components    SetComponent[]
+  cases         ReprocessingCase[]
+  inspections   Inspection[]
 
-  @@index([setTemplateId, sortOrder])
+  @@unique([setTemplateId, version])
+}
+
+// Isi set per komponen dalam satu versi resep: dasar penerimaan dan inspeksi.
+model SetComponent {
+  id        String           @id @default(uuid())
+  recipeId  String
+  recipe    SetRecipe        @relation(fields: [recipeId], references: [id])
+  name      String
+  quantity  Int
+  sortOrder Int
+  lines     InspectionLine[]
+
+  @@index([recipeId, sortOrder])
 }
 
 // Indikator wajib per metode, sesuai SOP/IFU RS. Tanpa kebijakan, siklus tidak bisa diselesaikan.
@@ -392,6 +410,9 @@ model ReprocessingCase {
   code           String
   trayId         String
   tray           Tray          @relation(fields: [trayId], references: [id])
+  // Versi resep yang berlaku saat tray diterima; dasar jumlah harapan dan inspeksi.
+  recipeId       String
+  recipe         SetRecipe     @relation(fields: [recipeId], references: [id])
   originUnitId   String
   originUnit     Unit          @relation(fields: [originUnitId], references: [id])
   status         CaseStatus    @default(RECEIVED)
@@ -433,6 +454,9 @@ model Inspection {
   id          String           @id @default(uuid())
   caseId      String
   case        ReprocessingCase @relation(fields: [caseId], references: [id])
+  // Versi resep yang dipakai inspeksi ini.
+  recipeId    String
+  recipe      SetRecipe        @relation(fields: [recipeId], references: [id])
   outcome     StepOutcome
   actualCount Int
   note        String?
@@ -444,7 +468,8 @@ model Inspection {
   @@index([occurredAt])
 }
 
-// Hasil per komponen; nama dan jumlah harapan disalin agar riwayat tidak berubah bila resep set direvisi.
+// Hasil per komponen, tertaut ke komponen versi resep yang dipakai. Nama dan jumlah
+// harapan tetap disalin; baris dari sebelum versi resep ada bisa tanpa componentId.
 model InspectionLine {
   id           String             @id @default(uuid())
   inspectionId String

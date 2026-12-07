@@ -10,7 +10,9 @@ export async function getReceivingData(actor: Actor) {
     prisma.reprocessingCase.findMany({
       where: { facilityId, status: { not: 'PACKAGED' } },
       include: {
-        tray: { include: { setTemplate: { include: { components: { orderBy: { sortOrder: 'asc' } } } } } },
+        tray: { include: { setTemplate: true } },
+        // Checklist inspeksi memakai versi resep kasus, bukan isi set terbaru.
+        recipe: { include: { components: { orderBy: { sortOrder: 'asc' } } } },
         originUnit: true,
         cleaningRuns: { orderBy: { attempt: 'desc' } },
         inspections: { orderBy: { occurredAt: 'desc' } },

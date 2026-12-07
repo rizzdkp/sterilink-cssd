@@ -16,7 +16,12 @@ type SetRow = Awaited<ReturnType<typeof getSetsAdmin>>['sets'][number];
 function SetForm({ set }: { set?: SetRow }) {
   return (
     <ActionForm action={saveSetAction} className="stack stack--tight" resetOnSuccess={!set}>
-      {set ? <input type="hidden" name="id" value={set.id} /> : null}
+      {set ? (
+        <>
+          <input type="hidden" name="id" value={set.id} />
+          <input type="hidden" name="version" value={set.version} />
+        </>
+      ) : null}
       <div className="grid-form">
         <label className="field">
           <span>Kode set</span>
@@ -49,7 +54,7 @@ function SetForm({ set }: { set?: SetRow }) {
           </label>
         ) : null}
       </div>
-      <ComponentsEditor initial={set?.components.map((item) => ({ name: item.name, quantity: item.quantity })) ?? []} />
+      <ComponentsEditor initial={set?.recipes[0]?.components.map((item) => ({ name: item.name, quantity: item.quantity })) ?? []} />
       <div>
         <SubmitButton variant={set ? 'secondary' : 'primary'}>{set ? `Simpan ${set.code}` : 'Tambah set'}</SubmitButton>
       </div>
@@ -69,7 +74,7 @@ export default async function SetsPage() {
         actor={actor}
         crumbs={['SIMRS', 'CSSD', 'Master', 'Set dan tray']}
         title="Set dan tray"
-        description="Isi set per komponen menjadi dasar penerimaan dan inspeksi. Masa simpan menentukan tanggal kedaluwarsa paket saat dilepas."
+        description="Isi set per komponen menjadi dasar penerimaan dan inspeksi. Setiap perubahan isi membuat versi resep baru; kasus lama tetap memakai versinya. Masa simpan menentukan tanggal kedaluwarsa paket saat dilepas."
       />
       <AdminNav active="sets" />
       <div className="stack">
@@ -84,25 +89,30 @@ export default async function SetsPage() {
             <p className="muted">Belum ada set. Tambahkan set pertama di atas, lengkap dengan daftar komponennya.</p>
           ) : (
             <ul className="admin-list">
-              {sets.map((set) => (
-                <li key={set.id} className="admin-row">
-                  <div className="admin-row__head">
-                    <span className="strong">{set.name}</span>
-                    <span className="muted num">{set.code}</span>
-                    <span className="muted">
-                      {set.components.length} jenis, {set.components.reduce((sum, item) => sum + item.quantity, 0)} buah, masa simpan{' '}
-                      {set.shelfLifeDays} hari, {set._count.trays} tray
-                    </span>
-                    <span className="admin-row__tags">
-                      {set.active ? <Tag label="Aktif" tone="pass" /> : <Tag label="Nonaktif" tone="neutral" />}
-                    </span>
-                  </div>
-                  <details className="admin-row__edit">
-                    <summary>Ubah {set.code}</summary>
-                    <SetForm set={set} />
-                  </details>
-                </li>
-              ))}
+              {sets.map((set) => {
+                const recipe = set.recipes[0];
+                const components = recipe?.components ?? [];
+                return (
+                  <li key={set.id} className="admin-row">
+                    <div className="admin-row__head">
+                      <span className="strong">{set.name}</span>
+                      <span className="muted num">{set.code}</span>
+                      <span className="muted">
+                        {recipe ? `Resep versi ${recipe.version}, ` : ''}
+                        {components.length} jenis, {components.reduce((sum, item) => sum + item.quantity, 0)} buah, masa simpan{' '}
+                        {set.shelfLifeDays} hari, {set._count.trays} tray
+                      </span>
+                      <span className="admin-row__tags">
+                        {set.active ? <Tag label="Aktif" tone="pass" /> : <Tag label="Nonaktif" tone="neutral" />}
+                      </span>
+                    </div>
+                    <details className="admin-row__edit">
+                      <summary>Ubah {set.code}</summary>
+                      <SetForm set={set} />
+                    </details>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
