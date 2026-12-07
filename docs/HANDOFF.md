@@ -24,12 +24,13 @@ Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di
 
 Setiap issue berisi kriteria selesai dan perintah siap salin untuk agen.
 
-| Anggota      | Area | Issue                                                                                     |
-| ------------ | ---- | ----------------------------------------------------------------------------------------- |
-| @palapip16   | B    | [#4 Versi resep set yang eksplisit](https://github.com/rizzdkp/sterilink-cssd/issues/4)   |
-| @androoo30   | C    | [#5 Reservasi paket untuk permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/5) |
-| @ShareMen216 | D    | [#6 Dasbor tren laporan](https://github.com/rizzdkp/sterilink-cssd/issues/6)              |
-| @fikriplg    | E    | [#7 Naskah UAT per peran untuk G5](https://github.com/rizzdkp/sterilink-cssd/issues/7)    |
+| Anggota      | Area | Issue                                                                                                |
+| ------------ | ---- | ---------------------------------------------------------------------------------------------------- |
+| @palapip16   | B    | [#4 Versi resep set yang eksplisit](https://github.com/rizzdkp/sterilink-cssd/issues/4)              |
+| @androoo30   | C    | [#5 Reservasi paket untuk permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/5)            |
+| @ShareMen216 | D    | [#6 Dasbor tren laporan](https://github.com/rizzdkp/sterilink-cssd/issues/6)                         |
+| @fikriplg    | E    | [#7 Naskah UAT per peran untuk G5](https://github.com/rizzdkp/sterilink-cssd/issues/7)               |
+| @Naufal0306  | A    | [#8 Verifikasi backup dan pemeriksaan kesehatan](https://github.com/rizzdkp/sterilink-cssd/issues/8) |
 
 Tugas berikutnya diambil dari "Backlog siap diambil" di bawah: buat issue dulu, beri label area, lalu assign.
 
@@ -59,10 +60,10 @@ Login dengan token sama sahnya dengan login lewat peramban, asalkan tokennya mil
 
 ## Sebelum tim agen mulai
 
-1. **Merge PR serah terima** (`docs/handoff-agen`) setelah satu anggota lain menyetujuinya, dengan **Rebase and merge**. PR ini memuat perbaikan audit dependensi, perbaikan CI, pemilik area (CODEOWNERS), aturan agen, pagar izin dan dokumen ini. Sebelum PR ini masuk, setiap PR baru dari `main` akan merah di pemeriksaan audit.
+1. Selesai: PR serah terima (#3) sudah masuk `main`, berisi perbaikan audit dependensi, perbaikan CI, pemilik area, aturan agen, pagar izin dan dokumen ini.
 2. **Pemilik repo** menyalakan "Do not allow bypassing the above settings" (`enforce_admins`) di Settings, Branches, aturan `main`, agar token admin pun tidak bisa push langsung ke `main`. Agen yang berjalan di akun pemilik repo memakai token admin.
 3. Setiap anggota menerima undangan collaborator di email atau di https://github.com/rizzdkp/sterilink-cssd/invitations sebelum menjalankan langkah "Mulai dalam empat langkah".
-4. Setelah setiap pola di CODEOWNERS punya pemilik kedua, nyalakan juga "Require review from Code Owners". Jangan lebih dulu: selama area A dan berkas bawaan hanya dimiliki @rizzdkp, PR milik @rizzdkp di area itu tidak bisa disetujui siapa pun karena penulis tidak boleh menyetujui PR sendiri. Sampai saat itu CODEOWNERS tetap meminta review pemilik area secara otomatis.
+4. Setelah setiap pola di CODEOWNERS punya pemilik kedua, nyalakan juga "Require review from Code Owners". Jangan lebih dulu: selama suatu area hanya punya satu pemilik (saat ini B, C, D dan E), PR pemilik itu di areanya sendiri tidak bisa disetujui siapa pun karena penulis tidak boleh menyetujui PR sendiri. Area A dan berkas bawaan sudah dipegang berdua. Sampai saat itu CODEOWNERS tetap meminta review pemilik area secara otomatis.
 
 ## Supaya log tercatat per akun
 
@@ -80,6 +81,18 @@ GitHub mencatat commit atas akun yang emailnya cocok dengan email commit, dan me
 - **Jangan dua agen di berkas yang sama.** Pakai tabel area di CONTRIBUTING.md. Tugas lintas area (misalnya skema plus layar) dipecah: skema dan `src/server` lebih dulu, layar menyusul di PR berikutnya.
 - **Satu agen, satu branch, satu worktree.** Bila satu orang menjalankan beberapa agen sekaligus, setiap agen bekerja di `git worktree` sendiri agar tidak saling menimpa.
 - **Review tetap oleh manusia.** Agen membuka PR; pemilik area membaca diff, menjalankan alur di layar bila menyentuh UI, lalu menyetujui. Agen tidak me-merge.
+
+## Improvisasi: desain, penguatan alur, dan ide di luar issue
+
+Boleh, dan memang diharapkan. Syaratnya sama dengan tugas lain, supaya perubahan tetap tercatat dan tidak saling menimpa:
+
+1. **Buat issue dulu** (template "Permintaan fungsi"), beri label area, assign diri sendiri. Satu ide, satu issue, satu PR. Jangan menyelipkan improvisasi ke PR tugas lain.
+2. **Di area orang lain**, tulis di issue dan tunggu tanggapan pemilik area sebelum agen mulai bila perubahannya besar. CODEOWNERS otomatis meminta review mereka di PR.
+3. **Perubahan tampilan** tetap mengikuti [DESIGN.md](../DESIGN.md): token yang ada, ikon Phosphor, status berupa teks, target sentuh 44 px, lulus axe. Bila arah desainnya sendiri yang ingin diubah, ubah DESIGN.md di PR yang sama dan sebutkan alasannya. Snapshot antrean diperbarui hanya bila perubahan memang disengaja, dan disebut di PR.
+4. **Penguatan alur** di `src/server` tetap memakai pola mutasi di AGENTS.md (kapabilitas, transaksi, audit, `expectedVersion`) dan disertai tes. Gerbang pelepasan, recall dan kedaluwarsa hanya boleh diperketat, tidak dilonggarkan, kecuali ada keputusan tertulis dari rumah sakit yang dirujuk di PR.
+5. **Di luar lingkup PRD** (fitur baru, integrasi luar, dependensi baru): tulis alasannya di issue dan PR. Dependensi baru butuh alasan di PR (AGENTS.md).
+
+Pagar yang sama tetap menjaga semua improvisasi: CI (tes, E2E, axe, audit), review pemilik area, dan riwayat yang tidak bisa ditulis ulang. Perubahan yang belum meyakinkan tertahan di PR sampai CI hijau dan reviewer menyetujuinya, jadi review sungguhan tetap penting.
 
 ## Yang dijaga mesin, dan yang dijaga orang
 
