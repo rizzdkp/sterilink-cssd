@@ -2,28 +2,33 @@
 # Aturan terakhir yang cocok yang berlaku, jadi pola umum ditulis lebih dulu.
 
 # Bawaan: semua berkas yang tidak masuk area mana pun.
-*                                   @rizzdkp
+*                                   @rizzdkp @Naufal0306
 
 # A. Platform dan keamanan
-/.github/                           @rizzdkp
-/package.json                       @rizzdkp
-/pnpm-lock.yaml                     @rizzdkp
-/src/proxy.ts                       @rizzdkp
-/src/instrumentation.ts             @rizzdkp
-/src/server/auth.ts                 @rizzdkp
-/src/server/identity.ts             @rizzdkp
-/src/server/accounts.ts             @rizzdkp
-/src/server/backup.ts               @rizzdkp
+/.github/                           @rizzdkp @Naufal0306
+/package.json                       @rizzdkp @Naufal0306
+/pnpm-lock.yaml                     @rizzdkp @Naufal0306
+/src/proxy.ts                       @rizzdkp @Naufal0306
+/src/instrumentation.ts             @rizzdkp @Naufal0306
+/src/server/auth.ts                 @rizzdkp @Naufal0306
+/src/server/identity.ts             @rizzdkp @Naufal0306
+/src/server/accounts.ts             @rizzdkp @Naufal0306
+/src/server/backup.ts               @rizzdkp @Naufal0306
 
 # B. Data dan alur domain
-/prisma/                            @palapip16
-/src/server/workflow.ts             @palapip16
-/src/server/master.ts               @palapip16
-/src/server/queue/                  @palapip16
+/prisma/                            @androoo30
+/src/server/workflow.ts             @androoo30
+/src/server/master.ts               @androoo30
+/src/server/queue/                  @androoo30
 
-# C. Layar operasional
-/src/app/cssd/                      @androoo30
-/src/components/cssd/               @androoo30
+# C. Layar dan desain
+/src/app/cssd/                      @palapip16
+/src/app/login/                     @palapip16
+/src/app/setup/                     @palapip16
+/src/app/account/                   @palapip16
+/src/app/globals.css                @palapip16
+/src/components/                    @palapip16
+/DESIGN.md                          @palapip16
 
 # D. Supervisi dan admin
 /src/app/cssd/admin/                @ShareMen216
@@ -37,5 +42,4 @@
 /tests/                             @fikriplg
 /CSSD-Master/                       @fikriplg
 /README.md                          @fikriplg
-/DESIGN.md                          @fikriplg
 /CONTRIBUTING.md                    @fikriplg
