@@ -150,94 +150,298 @@ export function expectedComponents(components: { quantity: number }[]) {
 
 // ---------- Penerimaan sampai paket ----------
 
-export async function receiveTray(
-  actor: Actor,
-  input: {
-    trayCode: string;
-    originUnitId: string;
-    actualCount: number;
-    conditionNote?: string;
-    occurredAt?: Date | null;
-    backdateReason?: string;
-  },
-) {
+interface ReceiveInput {
+  trayCode: string;
+  originUnitId: string;
+  actualCount: number;
+  conditionNote?: string;
+  occurredAt?: Date | null;
+  backdateReason?: string;
+}
+
+/** Penerimaan tray tanpa manifest. Tray yang tercantum di manifest retur terbuka diterima lewat manifestnya. */
+export async function receiveTray(actor: Actor, input: ReceiveInput) {
   requireCapability(actor, 'case:receive');
   const when = resolveOccurredAt(input.occurredAt, input.backdateReason);
   return prisma.$transaction(async (tx) => {
-    const tray = await tx.tray.findUnique({
-      where: { facilityId_code: { facilityId: actor.facilityId, code: input.trayCode } },
-      include: { setTemplate: { include: { recipes: currentRecipe } } },
+    const listed = await tx.returnManifestLine.findFirst({
+      where: { outcome: 'PENDING', manifest: { status: 'OPEN' }, tray: { facilityId: actor.facilityId, code: input.trayCode } },
+      include: { manifest: true },
     });
-    // Tray fasilitas lain dijawab sama dengan tray yang tidak ada.
-    if (!tray || !tray.active) throw new DomainError('CSSD_NOT_FOUND', `Tray ${input.trayCode} tidak dikenal di fasilitas ini.`);
-
-    const unit = await tx.unit.findFirst({ where: { id: input.originUnitId, facilityId: actor.facilityId, active: true } });
-    if (!unit) throw new DomainError('CSSD_VALIDATION', 'Pilih unit asal yang aktif.');
-    // Kasus terikat ke versi resep yang berlaku saat tray diterima.
-    const recipe = tray.setTemplate.recipes[0];
-    if (!recipe || recipe.components.length === 0) {
+    if (listed) {
       throw new DomainError(
-        'CSSD_POLICY_MISSING',
-        `Isi set ${tray.setTemplate.name} belum diatur. Minta admin mengisi daftar komponennya.`,
+        'CSSD_INVALID_STATE',
+        `Tray ${input.trayCode} tercantum di manifest retur ${listed.manifest.code}. Terima lewat manifest itu.`,
       );
     }
-    if (!Number.isInteger(input.actualCount) || input.actualCount < 0 || input.actualCount > 999) {
-      throw new DomainError('CSSD_VALIDATION', 'Jumlah aktual harus angka antara 0 dan 999.');
+    return openCase(tx, actor, input, when);
+  });
+}
+
+/**
+ * Buka kasus untuk tray yang tiba kotor: satu proses aktif per tray, versi resep
+ * yang berlaku diikat ke kasus, selisih jumlah wajib catatan.
+ */
+async function openCase(
+  tx: Tx,
+  actor: Actor,
+  input: ReceiveInput,
+  when: ReturnType<typeof resolveOccurredAt>,
+  manifest?: { code: string; declaredCount: number },
+) {
+  const tray = await tx.tray.findUnique({
+    where: { facilityId_code: { facilityId: actor.facilityId, code: input.trayCode } },
+    include: { setTemplate: { include: { recipes: currentRecipe } } },
+  });
+  // Tray fasilitas lain dijawab sama dengan tray yang tidak ada.
+  if (!tray || !tray.active) throw new DomainError('CSSD_NOT_FOUND', `Tray ${input.trayCode} tidak dikenal di fasilitas ini.`);
+
+  const unit = await tx.unit.findFirst({ where: { id: input.originUnitId, facilityId: actor.facilityId, active: true } });
+  if (!unit) throw new DomainError('CSSD_VALIDATION', 'Pilih unit asal yang aktif.');
+  // Kasus terikat ke versi resep yang berlaku saat tray diterima.
+  const recipe = tray.setTemplate.recipes[0];
+  if (!recipe || recipe.components.length === 0) {
+    throw new DomainError('CSSD_POLICY_MISSING', `Isi set ${tray.setTemplate.name} belum diatur. Minta admin mengisi daftar komponennya.`);
+  }
+  if (!Number.isInteger(input.actualCount) || input.actualCount < 0 || input.actualCount > 999) {
+    throw new DomainError('CSSD_VALIDATION', 'Jumlah aktual harus angka antara 0 dan 999.');
+  }
+
+  // Hanya satu proses aktif per tray fisik.
+  const activeCase = await tx.reprocessingCase.findFirst({ where: { trayId: tray.id, status: { not: 'PACKAGED' } } });
+  if (activeCase) {
+    throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} masih diproses pada kasus ${activeCase.code}.`);
+  }
+  // Paket steril dari tray ini yang masih di CSSD, di stok atau dalam pengiriman
+  // berarti tray belum mungkin kembali kotor.
+  const livePackage = await tx.package.findFirst({
+    where: { trayId: tray.id, qualityStatus: { not: 'REJECTED' }, position: { in: ['CSSD', 'AVAILABLE', 'DISPATCHED'] } },
+  });
+  if (livePackage) {
+    throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} tercatat sebagai paket ${livePackage.code} yang belum diterima unit.`);
+  }
+
+  const expected = expectedComponents(recipe.components);
+  const note = input.conditionNote?.trim() || null;
+  if (input.actualCount !== expected && !note) {
+    throw new DomainError('CSSD_VALIDATION', `Jumlah aktual ${input.actualCount} berbeda dari harapan ${expected}. Isi catatan selisih.`);
+  }
+
+  // Paket lama yang sudah diterima atau dipakai unit ditandai kembali.
+  const returned = await tx.package.findMany({ where: { trayId: tray.id, position: { in: ['RECEIVED', 'USED'] } } });
+  await tx.package.updateMany({
+    where: { id: { in: returned.map((item) => item.id) } },
+    data: { position: 'RETURNED', version: { increment: 1 } },
+  });
+
+  const code = await nextCode(tx, actor.facilityId, 'KS');
+  const created = await tx.reprocessingCase.create({
+    data: {
+      facilityId: actor.facilityId,
+      code,
+      trayId: tray.id,
+      recipeId: recipe.id,
+      originUnitId: unit.id,
+      expectedCount: expected,
+      actualCount: input.actualCount,
+      conditionNote: note,
+      receivedBy: actor.id,
+      receivedAt: when.at,
+      backdateReason: when.reason,
+    },
+  });
+  await audit(
+    tx,
+    actor,
+    'Tray diterima',
+    'CASE',
+    code,
+    [tray.code, manifest?.code, ...returned.map((item) => item.code)],
+    `Dari ${unit.code}.${manifest ? ` Manifest ${manifest.code}, dinyatakan ${manifest.declaredCount}.` : ''} Resep versi ${recipe.version}. Harapan ${expected}, aktual ${input.actualCount}.${note ? ` ${note}` : ''}${when.reason ? ` Dicatat mundur: ${when.reason}.` : ''}`,
+  );
+  return created;
+}
+
+// ---------- Manifest retur dari unit ----------
+
+export interface ManifestLineInput {
+  trayCode: string;
+  declaredCount: number;
+}
+
+const MAX_MANIFEST_LINES = 50;
+
+/**
+ * Unit menyatakan tray kotor yang dikembalikan (PRD CSSD-02). Tray harus berada di unit
+ * pembuat: diterima unit itu lewat paket terakhirnya, atau unit pemiliknya bila belum
+ * pernah dikirim. Satu tray paling banyak di satu manifest terbuka.
+ */
+export async function createReturnManifest(actor: Actor, input: { lines: ManifestLineInput[]; note?: string }) {
+  requireCapability(actor, 'manifest:create');
+  const unitId = actor.unitId;
+  if (!unitId) throw new DomainError('CSSD_FORBIDDEN', 'Akun Anda belum diikat ke unit.');
+  if (input.lines.length === 0) throw new DomainError('CSSD_VALIDATION', 'Isi minimal satu tray yang dikembalikan.');
+  if (input.lines.length > MAX_MANIFEST_LINES) {
+    throw new DomainError('CSSD_VALIDATION', `Maksimal ${MAX_MANIFEST_LINES} tray per manifest. Pecah menjadi beberapa manifest.`);
+  }
+  const lines = input.lines.map((item) => ({ trayCode: item.trayCode.trim().toUpperCase(), declaredCount: item.declaredCount }));
+  const seen = new Set<string>();
+  for (const item of lines) {
+    if (!Number.isInteger(item.declaredCount) || item.declaredCount < 0 || item.declaredCount > 999) {
+      throw new DomainError('CSSD_VALIDATION', `Jumlah komponen tray ${item.trayCode} harus angka 0 sampai 999.`);
+    }
+    if (seen.has(item.trayCode)) throw new DomainError('CSSD_VALIDATION', `Tray ${item.trayCode} tercantum dua kali.`);
+    seen.add(item.trayCode);
+  }
+  const note = input.note?.trim().slice(0, 500) || null;
+
+  return prisma.$transaction(async (tx) => {
+    const rows: { trayId: string; trayCode: string; declaredCount: number }[] = [];
+    for (const item of lines) {
+      const tray = await tx.tray.findUnique({ where: { facilityId_code: { facilityId: actor.facilityId, code: item.trayCode } } });
+      if (!tray || !tray.active) throw new DomainError('CSSD_NOT_FOUND', `Tray ${item.trayCode} tidak dikenal di fasilitas ini.`);
+
+      // Posisi fisik tray: unit tujuan paket terakhir yang sudah diterima, atau unit pemiliknya.
+      const lastAtUnit = await tx.package.findFirst({
+        where: { trayId: tray.id, position: { in: ['RECEIVED', 'USED'] } },
+        orderBy: { createdAt: 'desc' },
+      });
+      const holderUnitId = lastAtUnit?.destinationUnitId ?? tray.homeUnitId;
+      if (holderUnitId !== unitId) {
+        throw new DomainError('CSSD_VALIDATION', `Tray ${tray.code} tidak tercatat berada di unit ${actor.unitCode}.`);
+      }
+      const listed = await tx.returnManifestLine.findFirst({
+        where: { trayId: tray.id, outcome: 'PENDING', manifest: { status: 'OPEN' } },
+        include: { manifest: true },
+      });
+      if (listed) throw new DomainError('CSSD_INVALID_STATE', `Tray ${tray.code} sudah tercantum di manifest ${listed.manifest.code}.`);
+      const activeCase = await tx.reprocessingCase.findFirst({ where: { trayId: tray.id, status: { not: 'PACKAGED' } } });
+      if (activeCase) throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} masih diproses di CSSD pada kasus ${activeCase.code}.`);
+      const livePackage = await tx.package.findFirst({
+        where: { trayId: tray.id, qualityStatus: { not: 'REJECTED' }, position: { in: ['CSSD', 'AVAILABLE', 'DISPATCHED'] } },
+      });
+      if (livePackage) {
+        throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} tercatat sebagai paket ${livePackage.code} yang belum diterima unit.`);
+      }
+      rows.push({ trayId: tray.id, trayCode: tray.code, declaredCount: item.declaredCount });
     }
 
-    // Hanya satu proses aktif per tray fisik.
-    const activeCase = await tx.reprocessingCase.findFirst({ where: { trayId: tray.id, status: { not: 'PACKAGED' } } });
-    if (activeCase) {
-      throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} masih diproses pada kasus ${activeCase.code}.`);
-    }
-    // Paket steril dari tray ini yang masih di CSSD, di stok atau dalam pengiriman
-    // berarti tray belum mungkin kembali kotor.
-    const livePackage = await tx.package.findFirst({
-      where: { trayId: tray.id, qualityStatus: { not: 'REJECTED' }, position: { in: ['CSSD', 'AVAILABLE', 'DISPATCHED'] } },
-    });
-    if (livePackage) {
-      throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} tercatat sebagai paket ${livePackage.code} yang belum diterima unit.`);
-    }
-
-    const expected = expectedComponents(recipe.components);
-    const note = input.conditionNote?.trim() || null;
-    if (input.actualCount !== expected && !note) {
-      throw new DomainError('CSSD_VALIDATION', `Jumlah aktual ${input.actualCount} berbeda dari harapan ${expected}. Isi catatan selisih.`);
-    }
-
-    // Paket lama yang sudah diterima atau dipakai unit ditandai kembali.
-    const returned = await tx.package.findMany({ where: { trayId: tray.id, position: { in: ['RECEIVED', 'USED'] } } });
-    await tx.package.updateMany({
-      where: { id: { in: returned.map((item) => item.id) } },
-      data: { position: 'RETURNED', version: { increment: 1 } },
-    });
-
-    const code = await nextCode(tx, actor.facilityId, 'KS');
-    const created = await tx.reprocessingCase.create({
+    const code = await nextCode(tx, actor.facilityId, 'RT');
+    const created = await tx.returnManifest.create({
       data: {
         facilityId: actor.facilityId,
         code,
-        trayId: tray.id,
-        recipeId: recipe.id,
-        originUnitId: unit.id,
-        expectedCount: expected,
-        actualCount: input.actualCount,
-        conditionNote: note,
-        receivedBy: actor.id,
-        receivedAt: when.at,
-        backdateReason: when.reason,
+        originUnitId: unitId,
+        note,
+        createdBy: actor.id,
+        lines: { create: rows.map((row) => ({ trayId: row.trayId, declaredCount: row.declaredCount })) },
       },
     });
     await audit(
       tx,
       actor,
-      'Tray diterima',
-      'CASE',
+      'Manifest retur dibuat',
+      'MANIFEST',
       code,
-      [tray.code, ...returned.map((item) => item.code)],
-      `Dari ${unit.code}. Resep versi ${recipe.version}. Harapan ${expected}, aktual ${input.actualCount}.${note ? ` ${note}` : ''}${when.reason ? ` Dicatat mundur: ${when.reason}.` : ''}`,
+      rows.map((row) => row.trayCode),
+      `${rows.length} tray dari ${actor.unitCode}: ${rows.map((row) => `${row.trayCode} (${row.declaredCount} komponen)`).join(', ')}.${note ? ` ${note}` : ''}`,
     );
     return created;
+  });
+}
+
+/**
+ * Muat manifest terbuka dan baris tray-nya, lalu klaim versinya: hanya satu petugas
+ * yang bisa memproses manifest pada versi yang sama.
+ */
+async function claimManifestLine(tx: Tx, actor: Actor, manifestCode: string, trayCode: string, expectedVersion: number) {
+  const manifest = await tx.returnManifest.findUnique({
+    where: { facilityId_code: { facilityId: actor.facilityId, code: manifestCode } },
+    include: { lines: { include: { tray: true } }, originUnit: true },
+  });
+  if (!manifest) throw new DomainError('CSSD_NOT_FOUND', `Manifest ${manifestCode} tidak ditemukan.`);
+  if (manifest.version !== expectedVersion) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+  if (manifest.status !== 'OPEN') throw new DomainError('CSSD_INVALID_STATE', `Manifest ${manifest.code} sudah selesai.`);
+  const code = trayCode.trim().toUpperCase();
+  const line = manifest.lines.find((item) => item.tray.code === code);
+  if (!line) throw new DomainError('CSSD_NOT_FOUND', `Tray ${code} tidak tercantum di manifest ${manifest.code}.`);
+  if (line.outcome !== 'PENDING') {
+    throw new DomainError(
+      'CSSD_INVALID_STATE',
+      `Tray ${code} di manifest ${manifest.code} sudah ${line.outcome === 'RECEIVED' ? 'diterima' : 'ditutup'}.`,
+    );
+  }
+  const remaining = manifest.lines.filter((item) => item.id !== line.id && item.outcome === 'PENDING').length;
+  const claimed = await tx.returnManifest.updateMany({
+    where: { id: manifest.id, version: expectedVersion },
+    data: { version: { increment: 1 }, ...(remaining === 0 ? { status: 'COMPLETED' as const, completedAt: new Date() } : {}) },
+  });
+  if (claimed.count === 0) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+  return { manifest, line, completed: remaining === 0 };
+}
+
+async function auditManifestCompleted(tx: Tx, actor: Actor, manifestId: string) {
+  const manifest = await tx.returnManifest.findUniqueOrThrow({
+    where: { id: manifestId },
+    include: { lines: { include: { tray: true } } },
+  });
+  const received = manifest.lines.filter((item) => item.outcome === 'RECEIVED').length;
+  const missing = manifest.lines.filter((item) => item.outcome === 'NOT_ARRIVED').map((item) => item.tray.code);
+  await audit(
+    tx,
+    actor,
+    'Manifest retur selesai',
+    'MANIFEST',
+    manifest.code,
+    [],
+    `${received} dari ${manifest.lines.length} tray diterima.${missing.length ? ` Tidak tiba: ${missing.join(', ')}.` : ''}`,
+  );
+}
+
+/** Terima satu tray dari manifest: membuka kasus seperti penerimaan biasa dan menautkannya ke baris manifest. */
+export async function receiveManifestLine(
+  actor: Actor,
+  input: Omit<ReceiveInput, 'originUnitId'> & { manifestCode: string; expectedVersion: number },
+) {
+  requireCapability(actor, 'case:receive');
+  const when = resolveOccurredAt(input.occurredAt, input.backdateReason);
+  return prisma.$transaction(async (tx) => {
+    const { manifest, line, completed } = await claimManifestLine(tx, actor, input.manifestCode, input.trayCode, input.expectedVersion);
+    const note = input.conditionNote?.trim() || null;
+    if (Number.isInteger(input.actualCount) && input.actualCount !== line.declaredCount && !note) {
+      throw new DomainError(
+        'CSSD_VALIDATION',
+        `Jumlah aktual ${input.actualCount} berbeda dari yang dinyatakan unit (${line.declaredCount}). Isi catatan selisih.`,
+      );
+    }
+    const created = await openCase(tx, actor, { ...input, trayCode: line.tray.code, originUnitId: manifest.originUnitId }, when, {
+      code: manifest.code,
+      declaredCount: line.declaredCount,
+    });
+    await tx.returnManifestLine.update({
+      where: { id: line.id },
+      data: { outcome: 'RECEIVED', caseId: created.id, note, closedBy: actor.id, closedAt: new Date() },
+    });
+    if (completed) await auditManifestCompleted(tx, actor, manifest.id);
+    return created;
+  });
+}
+
+/** Tutup baris tray yang dinyatakan unit tetapi tidak tiba di CSSD; alasan wajib. */
+export async function closeManifestLine(
+  actor: Actor,
+  input: { manifestCode: string; trayCode: string; note: string; expectedVersion: number },
+) {
+  requireCapability(actor, 'case:receive');
+  const note = requireText(input.note, 'Tulis alasan tray tidak tiba (minimal 3 karakter).');
+  return prisma.$transaction(async (tx) => {
+    const { manifest, line, completed } = await claimManifestLine(tx, actor, input.manifestCode, input.trayCode, input.expectedVersion);
+    await tx.returnManifestLine.update({
+      where: { id: line.id },
+      data: { outcome: 'NOT_ARRIVED', note, closedBy: actor.id, closedAt: new Date() },
+    });
+    await audit(tx, actor, 'Tray tidak tiba', 'MANIFEST', manifest.code, [line.tray.code], `Tray ${line.tray.code}: ${note}`);
+    if (completed) await auditManifestCompleted(tx, actor, manifest.id);
   });
 }
 
