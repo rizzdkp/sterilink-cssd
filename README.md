@@ -1,12 +1,45 @@
 # SIMRS CSSD
 
+[![CI](https://github.com/rizzdkp/sterilink-cssd/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rizzdkp/sterilink-cssd/actions/workflows/ci.yml)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
+![Prisma 7](https://img.shields.io/badge/Prisma-7-2d3748?logo=prisma&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-WAL-003b57?logo=sqlite&logoColor=white)
+![Node.js 22](https://img.shields.io/badge/Node.js-%E2%89%A522.13-5fa04e?logo=nodedotjs&logoColor=white)
+![pnpm 9](https://img.shields.io/badge/pnpm-9-f69220?logo=pnpm&logoColor=white)
+![Vitest](https://img.shields.io/badge/tes-Vitest-6e9f18?logo=vitest&logoColor=white)
+![Playwright](https://img.shields.io/badge/E2E-Playwright-2ead33?logo=playwright&logoColor=white)
+![WCAG 2.2 AA](https://img.shields.io/badge/aksesibilitas-WCAG%202.2%20AA-1f6feb)
+![Go-live](https://img.shields.io/badge/go--live-menunggu%20G1%E2%80%93G5%20RS-b45309)
+
 Modul Instalasi Sterilisasi Sentral untuk SIMRS: permintaan unit, penerimaan tray, dekontaminasi, inspeksi per komponen, pengemasan dan label, siklus mesin, keputusan mutu, stok steril dengan kedaluwarsa, distribusi, penggunaan, recall dan CAPA, laporan, audit, dan backup.
 
-Lingkup, status per requirement dan rencana lanjutan: [CSSD-Master/PRD-MASTER.md](CSSD-Master/PRD-MASTER.md) (versi 2.0). Cara kerja tim: [CONTRIBUTING.md](CONTRIBUTING.md).
+| Butuh                                          | Baca                                                   |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| Lingkup dan status per requirement (v2.0)      | [CSSD-Master/PRD-MASTER.md](CSSD-Master/PRD-MASTER.md) |
+| Mulai bekerja di repo ini (empat langkah)      | [docs/HANDOFF.md](docs/HANDOFF.md)                     |
+| Alur kerja tim, pesan commit, pembagian area   | [CONTRIBUTING.md](CONTRIBUTING.md)                     |
+| Aturan untuk agen AI (Claude Code, Codex, ...) | [AGENTS.md](AGENTS.md)                                 |
+| Tampilan dan token desain                      | [DESIGN.md](DESIGN.md)                                 |
+
+## Tim
+
+Setiap anggota memegang satu area dan menjadi reviewer utamanya; GitHub otomatis meminta review pemilik area lewat [CODEOWNERS](.github/CODEOWNERS).
+
+| Anggota                                                                                                                   | Area                     | Lingkup                                                  | Log kerja                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="https://github.com/rizzdkp.png?size=40" width="20" alt="" /> [@rizzdkp](https://github.com/rizzdkp)             | A. Platform dan keamanan | Login, peran, akun, backup, proxy, CI                    | [commit](https://github.com/rizzdkp/sterilink-cssd/commits?author=rizzdkp) · [PR](https://github.com/rizzdkp/sterilink-cssd/pulls?q=is%3Apr+author%3Arizzdkp)         |
+| <img src="https://github.com/palapip16.png?size=40" width="20" alt="" /> [@palapip16](https://github.com/palapip16)       | B. Data dan alur domain  | Skema Prisma, alur kerja, Master, antrean                | [commit](https://github.com/rizzdkp/sterilink-cssd/commits?author=palapip16) · [PR](https://github.com/rizzdkp/sterilink-cssd/pulls?q=is%3Apr+author%3Apalapip16)     |
+| <img src="https://github.com/androoo30.png?size=40" width="20" alt="" /> [@androoo30](https://github.com/androoo30)       | C. Layar operasional     | Antrean, penerimaan, batch, stok, distribusi, permintaan | [commit](https://github.com/rizzdkp/sterilink-cssd/commits?author=androoo30) · [PR](https://github.com/rizzdkp/sterilink-cssd/pulls?q=is%3Apr+author%3Aandrooo30)     |
+| <img src="https://github.com/ShareMen216.png?size=40" width="20" alt="" /> [@ShareMen216](https://github.com/ShareMen216) | D. Supervisi dan admin   | Admin, laporan, audit, telusur, recall                   | [commit](https://github.com/rizzdkp/sterilink-cssd/commits?author=ShareMen216) · [PR](https://github.com/rizzdkp/sterilink-cssd/pulls?q=is%3Apr+author%3AShareMen216) |
+| <img src="https://github.com/fikriplg.png?size=40" width="20" alt="" /> [@fikriplg](https://github.com/fikriplg)          | E. Mutu, tes dan dokumen | Tes, PRD, README, DESIGN                                 | [commit](https://github.com/rizzdkp/sterilink-cssd/commits?author=fikriplg) · [PR](https://github.com/rizzdkp/sterilink-cssd/pulls?q=is%3Apr+author%3Afikriplg)       |
+
+Setiap commit, PR, review dan merge tercatat atas akun GitHub orang yang mengerjakannya, termasuk pekerjaan yang ditulis bersama agen AI (ditandai trailer `Co-Authored-By`). `pnpm siap` menyetel identitas commit dari akun yang login di `gh`, dan CI menolak commit yang tidak tertaut ke akun GitHub. Rekap seluruh tim: [Contributors](https://github.com/rizzdkp/sterilink-cssd/graphs/contributors) · [Pulse](https://github.com/rizzdkp/sterilink-cssd/pulse) · [semua commit](https://github.com/rizzdkp/sterilink-cssd/commits/main).
 
 ## Pemasangan di rumah sakit
 
-Satu server (Windows atau Linux) dengan Node.js 20.9 atau lebih baru dan pnpm 9. Tidak perlu server database terpisah: data tersimpan di satu berkas SQLite.
+Satu server (Windows atau Linux) dengan Node.js 22.13 atau lebih baru dan pnpm 9. Tidak perlu server database terpisah: data tersimpan di satu berkas SQLite.
 
 ```bash
 pnpm install --frozen-lockfile
