@@ -20,6 +20,37 @@ cd sterilink-cssd && pnpm install && pnpm siap
 
 Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di bagian "Memberi tugas ke agen" di bawah. Selesai. Sisanya (format, lint, tes, pesan commit, akun penulis) dicek otomatis oleh hook dan CI.
 
+### Tugas awal per anggota
+
+Setiap issue berisi kriteria selesai dan perintah siap salin untuk agen.
+
+| Anggota      | Area | Issue                                                                                     |
+| ------------ | ---- | ----------------------------------------------------------------------------------------- |
+| @palapip16   | B    | [#4 Versi resep set yang eksplisit](https://github.com/rizzdkp/sterilink-cssd/issues/4)   |
+| @androoo30   | C    | [#5 Reservasi paket untuk permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/5) |
+| @ShareMen216 | D    | [#6 Dasbor tren laporan](https://github.com/rizzdkp/sterilink-cssd/issues/6)              |
+| @fikriplg    | E    | [#7 Naskah UAT per peran untuk G5](https://github.com/rizzdkp/sterilink-cssd/issues/7)    |
+
+Tugas berikutnya diambil dari "Backlog siap diambil" di bawah: buat issue dulu, beri label area, lalu assign.
+
+### Bila agen memakai token GitHub
+
+Login dengan token sama sahnya dengan login lewat peramban, asalkan tokennya milik akun Anda sendiri:
+
+1. Buat _fine-grained token_ di akun Anda sendiri (Settings, Developer settings), hanya untuk repo `rizzdkp/sterilink-cssd`, dengan izin Contents, Pull requests dan Issues: _Read and write_. Tanpa izin Administration.
+2. Simpan token di berkas di luar folder repo, masuk dengan token itu, hapus berkasnya, lalu biarkan git memakai login yang sama:
+
+   ```bash
+   gh auth login --with-token < ~/token-github.txt
+   ```
+
+   ```bash
+   gh auth setup-git
+   ```
+
+3. Jalankan `pnpm siap`. Identitas commit diambil dari akun pemilik token, jadi commit, PR dan issue agen tercatat atas username Anda.
+4. Jangan menempel token ke chat agen, issue, PR, commit atau berkas di repo, dan jangan memakai token anggota lain. Bila token bocor, cabut di GitHub lalu buat yang baru.
+
 ## Posisi saat ini
 
 - Produk v2.0: P-01 sampai P-18 selesai dan dibuktikan tes (PRD bagian 5). Tes: Vitest unit dan integrasi, Playwright E2E dengan axe.
