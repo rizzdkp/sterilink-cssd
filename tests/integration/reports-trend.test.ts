@@ -41,7 +41,12 @@ async function seedCaseWithEvents(params: {
 }) {
   const idTag = `TREND-${seq++}`;
   const facilityId = supervisor.facilityId;
-  const set = await prisma.setTemplate.findFirstOrThrow({ where: { facilityId, code: 'SET-BEDAH-MAYOR' } });
+  const set = await prisma.setTemplate.findFirstOrThrow({
+    where: { facilityId, code: 'SET-BEDAH-MAYOR' },
+    include: { recipes: { orderBy: { version: 'desc' }, take: 1 } },
+  });
+  // Kasus dan inspeksi terikat ke versi resep set yang berlaku (issue #4).
+  const recipeId = set.recipes[0]!.id;
   const unit = await prisma.unit.findFirstOrThrow({ where: { facilityId, code: 'OK' } });
   const device = await prisma.device.findFirstOrThrow({ where: { facilityId, code: 'UAP-01' } });
   const tray = await prisma.tray.create({
@@ -52,6 +57,7 @@ async function seedCaseWithEvents(params: {
       facilityId,
       code: `KS-${idTag}`,
       trayId: tray.id,
+      recipeId,
       originUnitId: unit.id,
       status: 'PACKAGED',
       expectedCount: 15,
@@ -78,6 +84,7 @@ async function seedCaseWithEvents(params: {
     await prisma.inspection.create({
       data: {
         caseId: kase.id,
+        recipeId,
         outcome: params.inspectionOutcome,
         actualCount: 15,
         actorId: supervisor.id,
