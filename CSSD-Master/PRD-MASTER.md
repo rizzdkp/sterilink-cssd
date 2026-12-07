@@ -78,7 +78,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | P-04 | Master: unit, rak, mesin, set dan komponen, tray | Kode unik per fasilitas; perubahan diaudit; item terpakai dinonaktifkan, bukan dihapus; perubahan isi set membuat versi resep baru tanpa mengubah versi lama | Selesai | I: master, versi resep set; E: set, komponen, tray |
 | P-05 | Kebijakan bukti per metode dan masa simpan | Indikator wajib per metode; tanpa kebijakan siklus tidak bisa selesai; indikator tak wajib tidak menahan pelepasan | Selesai | I: T03 dan P-05 |
 | P-06 | Permintaan unit | Unit meminta set; distribusi memenuhi sebagian atau penuh; status terbuka/sebagian/terpenuhi/batal; lingkup unit dijaga | Selesai | I: P-06; E: permintaan dipenuhi dari stok |
-| P-07 | Penerimaan dan dekontaminasi | Satu proses aktif per tray; selisih wajib catatan; percobaan gagal tetap tercatat | Selesai | I: T05 |
+| P-07 | Penerimaan dan dekontaminasi | Satu proses aktif per tray; selisih wajib catatan; percobaan gagal tetap tercatat; tray dari manifest retur diterima per baris dan tray yang tidak tiba wajib alasan | Selesai | I: T05, manifest retur multi-tray |
 | P-08 | Inspeksi per komponen | Satu baris per komponen; kurang/rusak/hilang wajib catatan dan mengembalikan tray ke proses ulang | Selesai | I: T05; E: inspeksi per komponen |
 | P-09 | Paket, label, kedaluwarsa | Label Code 128; cetak ulang tercatat tanpa membuat paket baru; kedaluwarsa dihitung saat dilepas | Selesai | I: T05, P-09 |
 | P-10 | Muatan, siklus, bukti, keputusan mutu | Gerbang pelepasan memakai kebijakan; pemisahan tugas; hasil gagal setelah lepas menahan batch | Selesai | I: T03, T04 |
@@ -96,7 +96,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | v1.0 | Cakupan | Dipenuhi oleh | Sisa pekerjaan |
 | --- | --- | --- | --- |
 | CSSD-01 Master | Lokasi, set, komponen, mesin, kebijakan | P-04, P-05 | Selesai; isi set diversikan (versi resep), kasus dan inspeksi merujuk versi yang berlaku saat tray diterima |
-| CSSD-02 Permintaan, manifest | Permintaan, penerimaan, selisih | P-06, P-07 | Manifest retur multi-tray dari unit |
+| CSSD-02 Permintaan, manifest | Permintaan, penerimaan, selisih | P-06, P-07 | Manifest retur multi-tray: aturan domain dan tes selesai (#13); layar unit dan penerimaan untuk manifest belum |
 | CSSD-03 Dekontaminasi, rework | Percobaan tertaut, gagal tetap terlihat | P-07, P-08 | Selesai |
 | CSSD-04 Checklist, label | Isi aktual per komponen, label unik, cetak ulang | P-08, P-09 | Selesai |
 | CSSD-05 Siklus dan bukti | Sumber, aktor, waktu, lingkup | P-10, P-18 | Lampiran berkas bukti (cetakan mesin, foto BI) |
