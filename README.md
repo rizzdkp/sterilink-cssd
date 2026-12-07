@@ -15,13 +15,14 @@
 
 Modul Instalasi Sterilisasi Sentral untuk SIMRS: permintaan unit, penerimaan tray, dekontaminasi, inspeksi per komponen, pengemasan dan label, siklus mesin, keputusan mutu, stok steril dengan kedaluwarsa, distribusi, penggunaan, recall dan CAPA, laporan, audit, dan backup.
 
-| Butuh                                          | Baca                                                   |
-| ---------------------------------------------- | ------------------------------------------------------ |
-| Lingkup dan status per requirement (v2.0)      | [CSSD-Master/PRD-MASTER.md](CSSD-Master/PRD-MASTER.md) |
-| Mulai bekerja di repo ini (empat langkah)      | [docs/HANDOFF.md](docs/HANDOFF.md)                     |
-| Alur kerja tim, pesan commit, pembagian area   | [CONTRIBUTING.md](CONTRIBUTING.md)                     |
-| Aturan untuk agen AI (Claude Code, Codex, ...) | [AGENTS.md](AGENTS.md)                                 |
-| Tampilan dan token desain                      | [DESIGN.md](DESIGN.md)                                 |
+| Butuh                                          | Baca                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| Lingkup dan status per requirement (v2.0)      | [CSSD-Master/PRD-MASTER.md](CSSD-Master/PRD-MASTER.md)             |
+| Naskah UAT per peran untuk gerbang G5          | [CSSD-Master/05-UAT-PER-PERAN.md](CSSD-Master/05-UAT-PER-PERAN.md) |
+| Mulai bekerja di repo ini (empat langkah)      | [docs/HANDOFF.md](docs/HANDOFF.md)                                 |
+| Alur kerja tim, pesan commit, pembagian area   | [CONTRIBUTING.md](CONTRIBUTING.md)                                 |
+| Aturan untuk agen AI (Claude Code, Codex, ...) | [AGENTS.md](AGENTS.md)                                             |
+| Tampilan dan token desain                      | [DESIGN.md](DESIGN.md)                                             |
 
 ## Tim
 
@@ -129,13 +130,13 @@ Isinya 12 batch contoh, set, mesin, rak, tray, dan satu akun per peran (`latihan
 
 ## Pengembangan dan pengujian
 
-| Perintah                          | Fungsi                                                                                                                                                                      |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                        | Server pengembangan                                                                                                                                                         |
-| `pnpm check`                      | Format, lint, typecheck dan tes sekaligus (sama dengan CI)                                                                                                                  |
-| `pnpm typecheck`                  | Pemeriksaan tipe                                                                                                                                                            |
-| `pnpm test`                       | 75 tes unit dan integrasi pada SQLite nyata                                                                                                                                 |
-| `pnpm build` lalu `pnpm test:e2e` | 29 tes Playwright terhadap build produksi: alur lengkap lintas peran, login, akun, master, laporan, audit, backup, aksesibilitas axe WCAG 2.2 AA, reflow 1440/1280/1024/390 |
+| Perintah                          | Fungsi                                                                                                                                                                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                        | Server pengembangan                                                                                                                                                                                        |
+| `pnpm check`                      | Format, lint, typecheck dan tes sekaligus (sama dengan CI)                                                                                                                                                 |
+| `pnpm typecheck`                  | Pemeriksaan tipe                                                                                                                                                                                           |
+| `pnpm test`                       | 94 tes unit dan integrasi pada SQLite nyata                                                                                                                                                                |
+| `pnpm build` lalu `pnpm test:e2e` | 33 tes Playwright terhadap build produksi: alur lengkap lintas peran, login, akun, master, laporan, audit, backup, pencatatan mundur, pindah rak, aksesibilitas axe WCAG 2.2 AA, reflow 1440/1280/1024/390 |
 
 ## Batas yang tetap membutuhkan rumah sakit
 
