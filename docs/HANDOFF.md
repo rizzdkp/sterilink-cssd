@@ -30,8 +30,8 @@ Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di
 
 1. **Merge PR serah terima** (`docs/handoff-agen`) setelah satu anggota lain menyetujuinya, dengan **Rebase and merge**. PR ini memuat perbaikan audit dependensi, perbaikan CI, pemilik area (CODEOWNERS), aturan agen, pagar izin dan dokumen ini. Sebelum PR ini masuk, setiap PR baru dari `main` akan merah di pemeriksaan audit.
 2. **Pemilik repo** menyalakan "Do not allow bypassing the above settings" (`enforce_admins`) di Settings, Branches, aturan `main`, agar token admin pun tidak bisa push langsung ke `main`. Agen yang berjalan di akun pemilik repo memakai token admin.
-3. Undang anggota ke-5, lalu ganti pemilik area E di `CONTRIBUTING.md` dan `.github/CODEOWNERS` lewat PR.
-4. Setelah setiap pola di CODEOWNERS punya pemilik selain penulis PR yang biasa menyentuhnya, nyalakan juga "Require review from Code Owners". Jangan lebih dulu: selama area A, E dan berkas bawaan hanya dimiliki @rizzdkp, PR milik @rizzdkp di area itu tidak bisa disetujui siapa pun karena penulis tidak boleh menyetujui PR sendiri. Sampai saat itu CODEOWNERS tetap meminta review pemilik area secara otomatis.
+3. Setiap anggota menerima undangan collaborator di email atau di https://github.com/rizzdkp/sterilink-cssd/invitations sebelum menjalankan langkah "Mulai dalam empat langkah".
+4. Setelah setiap pola di CODEOWNERS punya pemilik kedua, nyalakan juga "Require review from Code Owners". Jangan lebih dulu: selama area A dan berkas bawaan hanya dimiliki @rizzdkp, PR milik @rizzdkp di area itu tidak bisa disetujui siapa pun karena penulis tidak boleh menyetujui PR sendiri. Sampai saat itu CODEOWNERS tetap meminta review pemilik area secara otomatis.
 
 ## Supaya log tercatat per akun
 
