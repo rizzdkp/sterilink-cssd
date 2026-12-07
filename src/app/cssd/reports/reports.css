@@ -1,0 +1,191 @@
+/* Gaya khusus dasbor tren di halaman Laporan (/cssd/reports).
+   Mengikuti token warna, tipografi dan jarak di globals.css dan DESIGN.md. */
+
+.stack > .card,
+.trend-table-block {
+  min-width: 0;
+}
+
+.trend-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.trend-header__copy {
+  display: grid;
+  gap: 4px;
+}
+
+.trend-header__copy h2 {
+  margin-bottom: 0;
+}
+
+.trend-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trend-range__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  white-space: nowrap;
+}
+
+.trend-range__link:hover {
+  border-color: var(--stroke-strong);
+  background: var(--silver);
+  color: var(--ink);
+}
+
+.trend-range__link--active {
+  border-color: var(--primary-strong);
+  background: var(--tint);
+  color: var(--primary-strong);
+}
+
+.trend-range__link--active:hover {
+  background: #d3e8fc;
+  color: var(--primary-strong);
+}
+
+.trend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.trend-panel {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.trend-panel--wide {
+  grid-column: 1 / -1;
+}
+
+.trend-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.card .trend-panel h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.trend-panel__caption {
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.trend-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trend-legend__swatch {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.trend-legend__swatch--primary {
+  background: var(--primary-strong);
+}
+
+.trend-legend__swatch--p90 {
+  border: 1px solid var(--primary-strong);
+  background: var(--tint);
+}
+
+.trend-legend__swatch--pass {
+  background: var(--pass-fg);
+}
+
+.trend-legend__swatch--empty {
+  border: 1px dashed var(--stroke-strong);
+  background: transparent;
+}
+
+.trend-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-table-block {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--stroke);
+}
+
+.card .trend-table-block h3 {
+  margin: 0 0 4px;
+}
+
+.trend-table-block > p + .scroll-x {
+  margin-top: 10px;
+}
+
+.trend-table-block > .scroll-x + .button {
+  margin-top: 16px;
+}
+
+.trend-table {
+  min-width: 820px;
+}
+
+.trend-table__empty {
+  color: var(--ink-secondary);
+}
+
+@media (pointer: coarse) {
+  .trend-range__link {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .trend-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

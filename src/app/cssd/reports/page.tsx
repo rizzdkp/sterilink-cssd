@@ -3,8 +3,10 @@ import type { Metadata } from 'next';
 import { NoAccess } from '@/components/cssd/no-access';
 import { PageHeader } from '@/components/cssd/page-header';
 import { can, getActor } from '@/server/identity';
-import { getReport, resolvePeriod, type Ratio } from '@/server/reports';
+import { getReport, getReportTrend, parseTrendRange, resolvePeriod, resolveTrendPeriod, type Ratio } from '@/server/reports';
 import { DomainError } from '@/server/workflow';
+import './reports.css';
+import { TrendDashboard } from './trend-dashboard';
 
 export const metadata: Metadata = { title: 'Laporan' };
 
@@ -26,7 +28,7 @@ function RatioRow({ label, ratio }: { label: string; ratio: Ratio }) {
   );
 }
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; trend?: string }> }) {
   const actor = await getActor();
   if (!actor || !can(actor, 'report:read')) return <NoAccess />;
   const params = await searchParams;
@@ -39,7 +41,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     periodError = error.message;
     period = resolvePeriod(actor.timeZone);
   }
-  const report = await getReport(actor, period);
+  const trendRange = parseTrendRange(params.trend);
+  const trendPeriod = resolveTrendPeriod(actor.timeZone, period, trendRange);
+  const [report, trend] = await Promise.all([getReport(actor, period), getReportTrend(actor, trendPeriod)]);
   const query = `from=${period.from}&to=${period.to}`;
 
   return (
@@ -48,10 +52,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         actor={actor}
         crumbs={['SIMRS', 'CSSD', 'Laporan']}
         title="Laporan"
-        description="Volume, waktu putar dan ketidaksesuaian per periode, dihitung dari catatan transaksi. Setiap rasio menampilkan pembilang dan penyebutnya."
+        description="Volume, waktu putar, ketidaksesuaian dan tren bulanan, dihitung dari catatan transaksi. Setiap rasio menampilkan pembilang dan penyebutnya."
       />
       <div className="stack">
         <form className="card trace-search" action="/cssd/reports">
+          <input type="hidden" name="trend" value={trendRange} />
           <label className="field">
             <span>Dari tanggal</span>
             <input type="date" name="from" defaultValue={period.from} required />
@@ -178,6 +183,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             </div>
           )}
         </section>
+
+        <TrendDashboard trend={trend} range={trendRange} baseFrom={period.from} baseTo={period.to} />
       </div>
     </>
   );
