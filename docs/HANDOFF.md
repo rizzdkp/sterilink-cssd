@@ -26,8 +26,8 @@ Setiap issue berisi kriteria selesai dan perintah siap salin untuk agen.
 
 | Anggota      | Area | Issue                                                                                                |
 | ------------ | ---- | ---------------------------------------------------------------------------------------------------- |
-| @palapip16   | B    | [#4 Versi resep set yang eksplisit](https://github.com/rizzdkp/sterilink-cssd/issues/4)              |
-| @androoo30   | C    | [#5 Reservasi paket untuk permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/5)            |
+| @androoo30   | B    | [#4 Versi resep set yang eksplisit](https://github.com/rizzdkp/sterilink-cssd/issues/4)              |
+| @palapip16   | C    | [#5 Reservasi paket untuk permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/5)            |
 | @ShareMen216 | D    | [#6 Dasbor tren laporan](https://github.com/rizzdkp/sterilink-cssd/issues/6)                         |
 | @fikriplg    | E    | [#7 Naskah UAT per peran untuk G5](https://github.com/rizzdkp/sterilink-cssd/issues/7)               |
 | @Naufal0306  | A    | [#8 Verifikasi backup dan pemeriksaan kesehatan](https://github.com/rizzdkp/sterilink-cssd/issues/8) |
@@ -88,7 +88,7 @@ Boleh, dan memang diharapkan. Syaratnya sama dengan tugas lain, supaya perubahan
 
 1. **Buat issue dulu** (template "Permintaan fungsi"), beri label area, assign diri sendiri. Satu ide, satu issue, satu PR. Jangan menyelipkan improvisasi ke PR tugas lain.
 2. **Di area orang lain**, tulis di issue dan tunggu tanggapan pemilik area sebelum agen mulai bila perubahannya besar. CODEOWNERS otomatis meminta review mereka di PR.
-3. **Perubahan tampilan** tetap mengikuti [DESIGN.md](../DESIGN.md): token yang ada, ikon Phosphor, status berupa teks, target sentuh 44 px, lulus axe. Bila arah desainnya sendiri yang ingin diubah, ubah DESIGN.md di PR yang sama dan sebutkan alasannya. Snapshot antrean diperbarui hanya bila perubahan memang disengaja, dan disebut di PR.
+3. **Perubahan tampilan** tetap mengikuti [DESIGN.md](../DESIGN.md): token yang ada, ikon Phosphor, status berupa teks, target sentuh 44 px, lulus axe. Pemegang desain adalah @palapip16: perubahan tampilan yang besar atau yang mengubah arah desain dibahas dengannya di issue lebih dulu, dan DESIGN.md diperbarui di PR yang sama. Snapshot antrean diperbarui hanya bila perubahan memang disengaja, dan disebut di PR.
 4. **Penguatan alur** di `src/server` tetap memakai pola mutasi di AGENTS.md (kapabilitas, transaksi, audit, `expectedVersion`) dan disertai tes. Gerbang pelepasan, recall dan kedaluwarsa hanya boleh diperketat, tidak dilonggarkan, kecuali ada keputusan tertulis dari rumah sakit yang dirujuk di PR.
 5. **Di luar lingkup PRD** (fitur baru, integrasi luar, dependensi baru): tulis alasannya di issue dan PR. Dependensi baru butuh alasan di PR (AGENTS.md).
 

@@ -16,14 +16,19 @@
 /src/server/backup.ts               @rizzdkp @Naufal0306
 
 # B. Data dan alur domain
-/prisma/                            @palapip16
-/src/server/workflow.ts             @palapip16
-/src/server/master.ts               @palapip16
-/src/server/queue/                  @palapip16
+/prisma/                            @androoo30
+/src/server/workflow.ts             @androoo30
+/src/server/master.ts               @androoo30
+/src/server/queue/                  @androoo30
 
-# C. Layar operasional
-/src/app/cssd/                      @androoo30
-/src/components/cssd/               @androoo30
+# C. Layar dan desain
+/src/app/cssd/                      @palapip16
+/src/app/login/                     @palapip16
+/src/app/setup/                     @palapip16
+/src/app/account/                   @palapip16
+/src/app/globals.css                @palapip16
+/src/components/                    @palapip16
+/DESIGN.md                          @palapip16
 
 # D. Supervisi dan admin
 /src/app/cssd/admin/                @ShareMen216
@@ -37,5 +42,4 @@
 /tests/                             @fikriplg
 /CSSD-Master/                       @fikriplg
 /README.md                          @fikriplg
-/DESIGN.md                          @fikriplg
 /CONTRIBUTING.md                    @fikriplg
