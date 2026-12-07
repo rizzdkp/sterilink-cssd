@@ -130,6 +130,18 @@ enum RequestStatus {
   CANCELLED
 }
 
+// Manifest retur selesai bila setiap baris sudah diterima atau ditutup.
+enum ManifestStatus {
+  OPEN
+  COMPLETED
+}
+
+enum ManifestLineOutcome {
+  PENDING
+  RECEIVED
+  NOT_ARRIVED
+}
+
 // ---------- Akun (tabel Better Auth + kolom CSSD) ----------
 
 model User {
@@ -237,6 +249,7 @@ model Facility {
   users        User[]
   policies     MonitoringPolicy[]
   requests     UnitRequest[]
+  manifests    ReturnManifest[]
 }
 
 // Nomor urut kode terbaca manusia (BT, PK, KS, ST, RC, RQ) per fasilitas.
@@ -263,6 +276,7 @@ model Unit {
   handovers  Handover[]
   users      User[]
   requests   UnitRequest[]
+  manifests  ReturnManifest[]
 
   @@unique([facilityId, code])
 }
@@ -334,17 +348,18 @@ model MonitoringPolicy {
 }
 
 model Tray {
-  id            String             @id @default(uuid())
+  id            String               @id @default(uuid())
   facilityId    String
-  facility      Facility           @relation(fields: [facilityId], references: [id])
+  facility      Facility             @relation(fields: [facilityId], references: [id])
   code          String
   setTemplateId String
-  setTemplate   SetTemplate        @relation(fields: [setTemplateId], references: [id])
+  setTemplate   SetTemplate          @relation(fields: [setTemplateId], references: [id])
   homeUnitId    String
-  homeUnit      Unit               @relation(fields: [homeUnitId], references: [id])
-  active        Boolean            @default(true)
+  homeUnit      Unit                 @relation(fields: [homeUnitId], references: [id])
+  active        Boolean              @default(true)
   cases         ReprocessingCase[]
   packages      Package[]
+  manifestLines ReturnManifestLine[]
 
   @@unique([facilityId, code])
 }
@@ -401,33 +416,78 @@ model UnitRequest {
   @@index([facilityId, status, neededBy])
 }
 
+// Manifest retur tray kotor dari unit (PRD CSSD-02): unit menyatakan tray dan jumlah
+// komponen yang dikembalikan; CSSD menerima per baris atau menutup baris yang tidak tiba.
+model ReturnManifest {
+  id           String               @id @default(uuid())
+  facilityId   String
+  facility     Facility             @relation(fields: [facilityId], references: [id])
+  code         String
+  originUnitId String
+  originUnit   Unit                 @relation(fields: [originUnitId], references: [id])
+  status       ManifestStatus       @default(OPEN)
+  note         String?
+  createdBy    String
+  createdAt    DateTime             @default(now())
+  completedAt  DateTime?
+  version      Int                  @default(1)
+  lines        ReturnManifestLine[]
+
+  @@unique([facilityId, code])
+  @@index([facilityId, status, createdAt])
+  @@index([originUnitId, status])
+}
+
+model ReturnManifestLine {
+  id            String              @id @default(uuid())
+  manifestId    String
+  manifest      ReturnManifest      @relation(fields: [manifestId], references: [id])
+  trayId        String
+  tray          Tray                @relation(fields: [trayId], references: [id])
+  // Jumlah komponen yang dinyatakan unit saat retur.
+  declaredCount Int
+  outcome       ManifestLineOutcome @default(PENDING)
+  // Kasus yang terbuka saat tray diterima lewat baris ini.
+  caseId        String?             @unique
+  case          ReprocessingCase?   @relation(fields: [caseId], references: [id])
+  // Catatan selisih saat diterima, atau alasan tray tidak tiba.
+  note          String?
+  closedBy      String?
+  closedAt      DateTime?
+
+  @@unique([manifestId, trayId])
+  @@index([trayId, outcome])
+}
+
 // ---------- Proses ----------
 
 model ReprocessingCase {
-  id             String        @id @default(uuid())
+  id             String              @id @default(uuid())
   facilityId     String
-  facility       Facility      @relation(fields: [facilityId], references: [id])
+  facility       Facility            @relation(fields: [facilityId], references: [id])
   code           String
   trayId         String
-  tray           Tray          @relation(fields: [trayId], references: [id])
+  tray           Tray                @relation(fields: [trayId], references: [id])
   // Versi resep yang berlaku saat tray diterima; dasar jumlah harapan dan inspeksi.
   recipeId       String
-  recipe         SetRecipe     @relation(fields: [recipeId], references: [id])
+  recipe         SetRecipe           @relation(fields: [recipeId], references: [id])
   originUnitId   String
-  originUnit     Unit          @relation(fields: [originUnitId], references: [id])
-  status         CaseStatus    @default(RECEIVED)
+  originUnit     Unit                @relation(fields: [originUnitId], references: [id])
+  status         CaseStatus          @default(RECEIVED)
   expectedCount  Int
   actualCount    Int
   conditionNote  String?
   receivedBy     String
   // Waktu tray diterima secara fisik; berbeda dari recordedAt bila dicatat mundur saat downtime.
-  receivedAt     DateTime      @default(now())
-  recordedAt     DateTime      @default(now())
+  receivedAt     DateTime            @default(now())
+  recordedAt     DateTime            @default(now())
   backdateReason String?
-  version        Int           @default(1)
+  version        Int                 @default(1)
   cleaningRuns   CleaningRun[]
   inspections    Inspection[]
   packages       Package[]
+  // Baris manifest retur yang membuka kasus ini, bila tray datang lewat manifest.
+  manifestLine   ReturnManifestLine?
 
   @@unique([facilityId, code])
   @@index([facilityId, status])
