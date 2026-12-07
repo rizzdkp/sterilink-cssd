@@ -36,7 +36,7 @@ Bekerja bersama agen AI? Baca juga [AGENTS.md](AGENTS.md) untuk aturan agen dan 
 ## Alur kerja
 
 ```
-issue  ->  branch dari main  ->  commit kecil  ->  pull request  ->  CI hijau + 1 review  ->  merge
+issue  ->  branch dari main  ->  commit kecil  ->  pull request + auto-merge  ->  CI hijau + 1 review  ->  GitHub me-merge
 ```
 
 1. Ambil atau buat issue. Satu issue, satu tujuan.
@@ -44,7 +44,7 @@ issue  ->  branch dari main  ->  commit kecil  ->  pull request  ->  CI hijau + 
 3. Commit kecil dan sering, masing-masing dengan pesan yang menjelaskan satu perubahan.
 4. Sebelum membuka PR, jalankan `pnpm check`. Bila mengubah layar atau alur, jalankan juga `pnpm build` lalu `pnpm test:e2e`.
 5. Buka PR ke `main`, isi template, minta review dari pemilik area (tabel di bawah).
-6. Setelah CI hijau dan disetujui, merge dengan **Rebase and merge** agar setiap commit tetap tercatat atas penulisnya.
+6. Penulis PR menekan **Enable auto-merge** dengan metode **Rebase and merge**, atau menjalankan `gh pr merge <n> --auto --rebase`. GitHub me-merge sendiri begitu CI hijau dan satu anggota lain menyetujui. Bila `main` sudah bergerak, PR wajib diuji ulang terhadap `main` terbaru: penulis PR menekan **Update branch** di PR-nya sendiri, lalu auto-merge berjalan setelah CI ulang hijau. Aturan ini mencegah dua PR yang masing-masing hijau merusak `main` saat digabung. Selalu pilih Rebase, jangan Squash atau Merge commit, agar setiap commit tetap tercatat atas penulisnya.
 
 Larangan:
 

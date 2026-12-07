@@ -20,7 +20,7 @@ Next.js 16 App Router (Server Actions, `src/proxy.ts`), React 19, TypeScript, Pr
 
 ## Batas yang tidak boleh dilanggar
 
-1. **Jangan push ke `main`, jangan merge PR, jangan menyetujui PR.** Agen membuka PR dari branch sendiri; manusia yang meninjau dan me-merge. Jangan pakai `gh pr merge`, `--admin`, atau cara lain melewati proteksi branch.
+1. **Jangan push ke `main`, jangan merge PR, jangan menyetujui PR.** Agen membuka PR dari branch sendiri; manusia yang meninjau dan me-merge. Jangan pakai `gh pr merge` (termasuk `--auto`), `--admin`, atau cara lain melewati proteksi branch. Auto-merge dinyalakan oleh manusia penulis PR.
 2. **Jangan menulis ulang riwayat yang sudah di-push**: tanpa `git push --force`, `git rebase` atas commit orang lain, `git reset --hard` ke commit remote orang lain, atau `filter-branch`.
 3. **Jangan melemahkan pagar**: `.github/workflows/`, `.github/CODEOWNERS`, `.githooks/`, `scripts/check-commit-msg.mjs`, `scripts/install-hooks.mjs`, `eslint.config.mjs`, `.claude/settings.json`, `pnpm.auditConfig` di `package.json`, dan pengaturan repo GitHub hanya diubah bila tugasnya memang itu, dalam PR tersendiri yang menyebut alasannya. Jangan menambah `eslint-disable`, `@ts-ignore`, `test.skip` atau `--no-verify` untuk membuat pemeriksaan hijau.
 4. **Jangan membaca, menampilkan atau meng-commit rahasia**: `.env*`, `prisma/.auth-secret`, `prisma/training-credentials.txt`, `*.db`, `backups/`. Jangan menempel token atau sandi ke chat, issue, PR atau log.
