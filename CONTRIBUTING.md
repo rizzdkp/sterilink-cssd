@@ -83,13 +83,13 @@ Contoh: `feat(stok): tarik paket kedaluwarsa dari rak`, `fix(label): cetak ulang
 
 Setiap area punya satu pemilik yang menjadi reviewer utama. Semua anggota boleh mengubah area mana pun, tetapi PR yang menyentuh suatu area perlu disetujui pemiliknya.
 
-| Area                     | Lingkup kode                                                                                | Pemilik                           |
-| ------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------- |
-| A. Platform dan keamanan | `src/server/auth.ts`, `identity.ts`, `accounts.ts`, `backup.ts`, `src/proxy.ts`, `.github/` | @rizzdkp                          |
-| B. Data dan alur domain  | `prisma/`, `src/server/workflow.ts`, `master.ts`, `src/server/queue/`                       | @palapip16 (Nouval)               |
-| C. Layar operasional     | `src/app/cssd/` antrean, penerimaan, batch, stok, distribusi, permintaan                    | @androoo30 (Leandro)              |
-| D. Supervisi dan admin   | `src/app/cssd/admin`, `reports`, `audit`, `trace`, `recalls`, `src/server/reports.ts`       | @ShareMen216 (Faiz)               |
-| E. Mutu, tes dan dokumen | `tests/`, `CSSD-Master/`, `README.md`, `DESIGN.md`                                          | anggota ke-5 (sementara @rizzdkp) |
+| Area                     | Lingkup kode                                                                                | Pemilik              |
+| ------------------------ | ------------------------------------------------------------------------------------------- | -------------------- |
+| A. Platform dan keamanan | `src/server/auth.ts`, `identity.ts`, `accounts.ts`, `backup.ts`, `src/proxy.ts`, `.github/` | @rizzdkp             |
+| B. Data dan alur domain  | `prisma/`, `src/server/workflow.ts`, `master.ts`, `src/server/queue/`                       | @palapip16 (Nouval)  |
+| C. Layar operasional     | `src/app/cssd/` antrean, penerimaan, batch, stok, distribusi, permintaan                    | @androoo30 (Leandro) |
+| D. Supervisi dan admin   | `src/app/cssd/admin`, `reports`, `audit`, `trace`, `recalls`, `src/server/reports.ts`       | @ShareMen216 (Faiz)  |
+| E. Mutu, tes dan dokumen | `tests/`, `CSSD-Master/`, `README.md`, `DESIGN.md`                                          | @fikriplg (Fikri)    |
 
 Pemilik dicerminkan di `.github/CODEOWNERS`, sehingga GitHub otomatis meminta review pemilik area yang tersentuh PR. Pembagian bisa diubah lewat PR yang memperbarui tabel ini dan CODEOWNERS sekaligus.
 
