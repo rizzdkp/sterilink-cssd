@@ -105,6 +105,7 @@ export default async function RequestsPage() {
                       <span className="strong num">{request.code}</span>
                       <span className="strong">
                         {request.setTemplate.name}, {request.fulfilled} dari {request.quantity} set
+                        {request._count.reservations > 0 ? `, ${request._count.reservations} paket direservasi` : ''}
                       </span>
                       <span className="muted">
                         Unit {request.unit.code}, dibutuhkan {fmt(request.neededBy)}

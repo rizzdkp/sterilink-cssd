@@ -13,7 +13,9 @@ import { getStockData } from '@/server/pages';
 
 export const metadata: Metadata = { title: 'Stok Steril' };
 
-type Row = Awaited<ReturnType<typeof getStockData>>['available'][number];
+type Row = Awaited<ReturnType<typeof getStockData>>['available'][number] & {
+  reservedRequest?: { code: string; unit: { code: string } } | null;
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -23,6 +25,7 @@ function PackageTable({
   timeZone,
   now,
   showStatus,
+  showReservation,
 }: {
   rows: Row[];
   id: string;
@@ -30,6 +33,7 @@ function PackageTable({
   // Waktu pengambilan data, agar sisa hari konsisten dengan filter kedaluwarsa.
   now: number;
   showStatus?: boolean;
+  showReservation?: boolean;
 }) {
   return (
     <div className="scroll-x" tabIndex={0} role="region" aria-labelledby={id}>
@@ -41,6 +45,7 @@ function PackageTable({
             <th scope="col">Batch</th>
             <th scope="col">Lokasi</th>
             <th scope="col">Kedaluwarsa</th>
+            {showReservation ? <th scope="col">Reservasi</th> : null}
             {showStatus ? <th scope="col">Status</th> : null}
           </tr>
         </thead>
@@ -74,6 +79,17 @@ function PackageTable({
                     </>
                   ) : null}
                 </td>
+                {showReservation ? (
+                  <td>
+                    {item.reservedRequest ? (
+                      <span className="strong num">
+                        {item.reservedRequest.code} ({item.reservedRequest.unit.code})
+                      </span>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
+                ) : null}
                 {showStatus ? (
                   <td>{item.blocked ? <Tag label="Diblokir recall" tone="hold" /> : <Tag label={quality.label} tone={quality.tone} />}</td>
                 ) : null}
@@ -89,7 +105,7 @@ function PackageTable({
 export default async function StockPage() {
   const actor = await getActor();
   if (!actor || !can(actor, 'stock:read')) return <NoAccess />;
-  const { available, expired, held, returned, locations, asOf } = await getStockData(actor);
+  const { available, reserved, expired, held, returned, locations, asOf } = await getStockData(actor);
   const canManage = can(actor, 'stock:manage');
 
   return (
@@ -122,6 +138,17 @@ export default async function StockPage() {
             <PackageTable rows={available} id="tersedia-judul" timeZone={actor.timeZone} now={asOf} />
           )}
         </section>
+
+        {reserved.length > 0 ? (
+          <section className="card" aria-labelledby="reservasi-judul">
+            <h2 id="reservasi-judul">Direservasi untuk permintaan ({reserved.length})</h2>
+            <p className="muted">
+              Paket ini disisihkan untuk satu permintaan dan tidak bisa diambil permintaan lain. Reservasi lepas bila permintaan dibatalkan
+              atau dilepas di Distribusi.
+            </p>
+            <PackageTable rows={reserved} id="reservasi-judul" timeZone={actor.timeZone} now={asOf} showReservation />
+          </section>
+        ) : null}
 
         {canManage && available.length > 0 ? (
           <section className="card" aria-labelledby="pindah-judul">
