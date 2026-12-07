@@ -56,13 +56,14 @@ Login dengan token sama sahnya dengan login lewat peramban, asalkan tokennya mil
 
 - Produk v2.0: P-01 sampai P-18 selesai dan dibuktikan tes (PRD bagian 5). Tes: Vitest unit dan integrasi, Playwright E2E dengan axe.
 - Gerbang go-live G1–G5 **belum** lulus dan bukan keputusan tim pengembang (PRD bagian 8).
-- `main` dilindungi: PR wajib, 1 approval, 3 status check (pesan dan penulis commit; format, lint, tipe, tes; build dan E2E), riwayat linear, force push dan hapus branch diblokir.
+- `main` dilindungi: PR wajib, 1 approval, 3 status check (pesan dan penulis commit; format, lint, tipe, tes; build dan E2E), branch harus mutakhir dengan `main` sebelum merge, riwayat linear, force push dan hapus branch diblokir. Aturan ini berlaku juga untuk admin (`enforce_admins`).
+- Merge hanya lewat **Rebase and merge** (squash dan merge commit dimatikan), auto-merge aktif, tombol Update branch selalu muncul, branch dihapus otomatis setelah merge.
 
 ## Sebelum tim agen mulai
 
 1. Selesai: PR serah terima (#3) sudah masuk `main`, berisi perbaikan audit dependensi, perbaikan CI, pemilik area, aturan agen, pagar izin dan dokumen ini.
-2. **Pemilik repo** menyalakan "Do not allow bypassing the above settings" (`enforce_admins`) di Settings, Branches, aturan `main`, agar token admin pun tidak bisa push langsung ke `main`. Agen yang berjalan di akun pemilik repo memakai token admin.
-3. Setiap anggota menerima undangan collaborator di email atau di https://github.com/rizzdkp/sterilink-cssd/invitations sebelum menjalankan langkah "Mulai dalam empat langkah".
+2. Selesai: "Do not allow bypassing the above settings" (`enforce_admins`) menyala di aturan `main`, jadi token admin pun tidak bisa push langsung ke `main`. Agen yang berjalan di akun pemilik repo memakai token admin, sehingga PR pemilik repo juga butuh approval anggota lain.
+3. Selesai: kelima anggota (androoo30, fikriplg, Naufal0306, palapip16, ShareMen216) sudah menerima undangan collaborator. Anggota baru menerima undangan di email atau di https://github.com/rizzdkp/sterilink-cssd/invitations sebelum menjalankan langkah "Mulai dalam empat langkah".
 4. Setelah setiap pola di CODEOWNERS punya pemilik kedua, nyalakan juga "Require review from Code Owners". Jangan lebih dulu: selama suatu area hanya punya satu pemilik (saat ini B, C, D dan E), PR pemilik itu di areanya sendiri tidak bisa disetujui siapa pun karena penulis tidak boleh menyetujui PR sendiri. Area A dan berkas bawaan sudah dipegang berdua. Sampai saat itu CODEOWNERS tetap meminta review pemilik area secara otomatis.
 
 ## Supaya log tercatat per akun
@@ -71,7 +72,7 @@ GitHub mencatat commit atas akun yang emailnya cocok dengan email commit, dan me
 
 1. **Setiap anggota menjalankan agennya di mesin dan login GitHub-nya sendiri.** Jangan berbagi satu akun atau satu token untuk beberapa orang, dan jangan menjalankan agen milik anggota A dengan login anggota B.
 2. Di setiap clone, sekali saja, jalankan `pnpm siap` (lihat "Mulai dalam empat langkah"). Perintah ini mengambil username dan email noreply dari akun yang login di `gh`, jadi identitas commit tidak bisa salah ketik. Agen dilarang mengubah `user.name`, `user.email` dan `core.hooksPath` sendiri.
-3. **Commit agen dibedakan dari commit tangan lewat trailer.** Biarkan trailer atribusi bawaan alat agen (misalnya `Co-Authored-By:` dari Claude Code) tetap di pesan commit. Di GitHub, commit tetap tercatat atas akun anggota, dan trailer menunjukkan bahwa agen ikut menulisnya.
+3. **Commit agen dibedakan dari commit tangan lewat trailer.** Biarkan trailer atribusi bawaan alat agen (misalnya `Co-Authored-By:` dari Claude Code) tetap di pesan commit. Di GitHub, commit tetap tercatat atas akun anggota, dan trailer menunjukkan bahwa agen ikut menulisnya. Kecualinya trailer yang emailnya tertaut ke akun GitHub orang di luar tim: GitHub akan mencatat orang itu sebagai kontributor repo. Contohnya `Co-Authored-By: RuFlo <ruv@ruv.net>` dari RuFlo/claude-flow yang tertaut ke akun ruvnet; matikan lewat `attribution.commit` di setelan Claude Code.
 4. CI menolak PR yang berisi commit tanpa akun GitHub terkait, jadi kesalahan identitas ketahuan sebelum merge.
 5. Rekap kontribusi per orang: GitHub, Insights, Contributors, atau `git shortlog -sne main`.
 
@@ -98,7 +99,7 @@ Pagar yang sama tetap menjaga semua improvisasi: CI (tes, E2E, axe, audit), revi
 
 | Pagar                                                          | Ditegakkan oleh                                | Bisa dilewati agen?                                                                                               |
 | -------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| PR wajib, 1 approval, status check, tanpa force push ke `main` | Proteksi branch GitHub (server)                | Tidak, setelah `enforce_admins` dinyalakan                                                                        |
+| PR wajib, 1 approval, status check, tanpa force push ke `main` | Proteksi branch GitHub (server)                | Tidak; `enforce_admins` menyala                                                                                   |
 | Pemilik area wajib menyetujui                                  | CODEOWNERS + "Require review from Code Owners" | Ya, sampai aturan itu dinyalakan (butir 4 di atas); sementara itu CODEOWNERS hanya meminta review                 |
 | Format, lint, tipe, tes, build, E2E, audit                     | CI                                             | Tidak                                                                                                             |
 | Pesan commit dan commit tertaut akun                           | Hook lokal + CI                                | Hook bisa dilewati di lokal, CI tidak                                                                             |
