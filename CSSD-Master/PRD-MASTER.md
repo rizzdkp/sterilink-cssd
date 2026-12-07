@@ -101,7 +101,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | CSSD-04 Checklist, label | Isi aktual per komponen, label unik, cetak ulang | P-08, P-09 | Selesai |
 | CSSD-05 Siklus dan bukti | Sumber, aktor, waktu, lingkup | P-10, P-18 | Lampiran berkas bukti (cetakan mesin, foto BI) |
 | CSSD-06 Telaah mutu | Gerbang di server, tahan/tolak/lepas | P-10 | Selesai |
-| CSSD-07 Stok | Ketersediaan, kedaluwarsa, satu pemenang | P-11, P-12 | Reservasi paket untuk permintaan sebelum dikirim |
+| CSSD-07 Stok | Ketersediaan, kedaluwarsa, satu pemenang | P-11, P-12 | Selesai; paket steril bisa direservasi untuk satu permintaan sebelum dikirim (#5) |
 | CSSD-08 Distribusi | Konfirmasi per paket, lingkup unit | P-12 | Referensi klinis penggunaan (butuh kontrak RME) |
 | CSSD-09 Recall | Blok, tindak lanjut per item, CAPA | P-13 | Notifikasi otomatis ke unit |
 | CSSD-10 Laporan dan audit | Periode, denominator, zona, izin ekspor | P-14, P-15, P-16 | Selesai (termasuk dasbor tren bulanan dengan pembilang/penyebut dan ekspor CSV) |
@@ -153,11 +153,10 @@ Dikerjakan lima orang lewat GitHub dengan aturan di `CONTRIBUTING.md`. Ringkasny
 Urutan yang disarankan setelah v2.0:
 
 1. Lampiran bukti siklus (cetakan mesin, foto BI) dengan checksum.
-2. Reservasi paket untuk permintaan sebelum dikirim.
-3. Migrasi ke PostgreSQL bila lebih dari satu server atau volume besar: ganti `provider` di `prisma/schema.prisma` dan adapter di `src/server/db.ts`, buat migrasi baru, jalankan ulang seluruh tes.
-4. SSO/IdP rumah sakit sebagai metode masuk tambahan di Better Auth.
-5. Adapter printer label dan impor data mesin, setelah ada spesifikasi vendor.
-6. Integrasi RME dan SATUSEHAT setelah kontrak dan use case disahkan.
+2. Migrasi ke PostgreSQL bila lebih dari satu server atau volume besar: ganti `provider` di `prisma/schema.prisma` dan adapter di `src/server/db.ts`, buat migrasi baru, jalankan ulang seluruh tes.
+3. SSO/IdP rumah sakit sebagai metode masuk tambahan di Better Auth.
+4. Adapter printer label dan impor data mesin, setelah ada spesifikasi vendor.
+5. Integrasi RME dan SATUSEHAT setelah kontrak dan use case disahkan.
 
 ## 11. Rujukan
 

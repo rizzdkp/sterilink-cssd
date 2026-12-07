@@ -71,7 +71,9 @@ Dua rangkaian tes membuktikan perilaku yang sama yang diuji manual di sini:
 | `tests/integration/reports-trend.test.ts` | P-15 dasbor tren |
 | `tests/integration/queue.test.ts` | Antrean |
 | `tests/unit/params.test.ts`, `tests/unit/status.test.ts` | Validasi parameter, proyeksi status |
-| `tests/e2e/workflow.spec.ts` | Alur lintas peran T02–T07 |
+| `tests/e2e/workflow.spec.ts` | Alur lintas peran T02–T07, termasuk reservasi paket lalu kirim |
+| `tests/e2e/zz-manifest.spec.ts` | Manifest retur: unit membuat, penerimaan menerima per baris dan menutup yang tidak tiba |
+| `tests/e2e/x-uat-gaps.spec.ts` | Celah UAT: pencatatan mundur, pindah rak |
 | `tests/e2e/zz-production.spec.ts` | Login, akun, master, laporan, audit, backup |
 | `tests/e2e/queue.spec.ts` | Antrean, aksesibilitas, reflow |
 
@@ -117,6 +119,7 @@ Masuk sebagai `latihan.unit.ok`. Unit VK memakai `latihan.unit.vk` untuk skenari
 | Buka **Distribusi**; terima paket yang dikirim untuk unit OK | Paket dari skenario distribusi | Paket berstatus diterima atas nama unit OK | P-12 | E: petugas unit menerima paket | |
 | Tekan **Catat digunakan** pada paket yang sama | — | Paket berstatus digunakan; riwayat pelacakan menampilkan nama pelaku | P-12, P-14 | E: petugas unit menerima paket | |
 | Sebagai `latihan.unit.vk`, coba konfirmasi paket milik unit OK | — | Ditolak: lingkup unit dijaga di server | P-12 | I: T06 lingkup unit | |
+| Buka **Manifest Retur**; centang tray kotor unit OK, isi jumlah komponen, kirim | Tray `TR-0061` dan seterusnya, jumlah `6` | Manifest dibuat (`RT-…`); tiap baris berstatus **Belum diterima** | P-07 | E: petugas unit membuat manifest retur | |
 | Batalkan permintaan yang masih terbuka | — | Permintaan berstatus batal; unit lain tidak bisa membatalkannya | P-06 | I: P-06 permintaan unit | |
 
 ### 5.3 Operator Penerimaan
@@ -133,6 +136,9 @@ Masuk sebagai `latihan.penerimaan`.
 | Buka bagian **Kejadian sudah lewat?**, isi waktu 2 jam lalu tanpa alasan | — | Ditolak: pencatatan waktu lampau wajib alasan | P-18 | E: pencatatan mundur penerimaan; I: P-18 | |
 | Isi waktu 2 jam lalu **dengan** alasan | "Jaringan putus 07.40 sampai 09.10" | Kasus tersimpan dengan waktu kejadian lampau dan alasannya; waktu pencatatan server tetap terpisah | P-18 | E: pencatatan mundur penerimaan | |
 | Isi waktu 80 jam lalu | — | Ditolak: batas 72 jam, dengan arahan prosedur koreksi supervisor | P-18 | E: pencatatan mundur penerimaan | |
+| Buka **Manifest Retur**; terima satu baris dengan jumlah aktual berbeda dari yang dinyatakan unit, tanpa catatan | Manifest `RT-…` dari 5.2 | Ditolak: selisih wajib catatan | P-07 | E: operator penerimaan menerima tray dari manifest | |
+| Isi catatan selisih lalu terima lagi | `RT-…` | Kasus baru terbuka dari baris manifest; baris berstatus **Diterima** | P-07 | E: operator penerimaan menerima tray dari manifest | |
+| Pada baris lain, isi alasan lalu tekan **Tray tidak tiba** | `RT-…` | Baris ditutup dengan alasan; bila baris terakhir, manifest berstatus **Selesai** | P-07 | E: operator penerimaan menutup tray yang tidak tiba | |
 | Coba buat paket atau kirim paket | — | Tidak ada tombol; peran penerimaan tidak bisa mengemas atau mengirim | P-12 | I: T06 peran | |
 
 ### 5.4 Operator Pengemasan
@@ -181,7 +187,9 @@ Masuk sebagai `latihan.distribusi`.
 | Langkah | Data latihan | Hasil diharapkan | PRD | Bukti | Hasil RS / paraf / tanggal |
 | --- | --- | --- | --- | --- | --- |
 | Buka **Permintaan**; pada permintaan dari 5.2 tekan **Penuhi dari stok** | `RQ-…` | Halaman pemenuhan menampilkan paket yang tersedia | P-06, P-12 | E: petugas distribusi memenuhi permintaan | |
-| Centang satu paket lalu tekan **Catat pengiriman** | Paket `PK-…` | Serah terima dibuat (`ST-…`); permintaan berstatus **Terpenuhi** | P-12 | E: petugas distribusi memenuhi permintaan | |
+| Pada **Penuhi dari stok**, centang paket lalu tekan **Reservasi paket terpilih** | `RQ-…` | Paket berstatus **Direservasi** dan tidak muncul sebagai tersedia untuk permintaan lain | P-06, P-11 | E: petugas distribusi memenuhi permintaan | |
+| Tekan **Catat pengiriman** memakai paket hasil reservasi | Paket `PK-…` | Serah terima dibuat (`ST-…`); permintaan berstatus **Terpenuhi**; reservasi lepas | P-12 | E: petugas distribusi memenuhi permintaan | |
+| Lepas reservasi lalu kirim paket yang tidak direservasi untuk permintaan | `RQ-…` | Ditolak: paket untuk permintaan harus direservasi lebih dulu | P-06 | I: satu pemenang dan kirim dari reservasi | |
 | Kirim paket tanpa permintaan ke unit VK | Paket dari stok | Serah terima dibuat tanpa permintaan | P-12 | I: T02, T06 | |
 | Coba kirim paket kedaluwarsa, ditahan atau diblokir | Paket pada daftar "Kedaluwarsa di rak" atau "Ditahan" | Paket tidak bisa dipilih untuk dikirim | P-12 | I: P-09 dan P-11 | |
 | Buka **Stok Steril**; pilih rak tujuan `RAK-B`, centang satu paket, tekan **Pindahkan** | `RAK-B` | Paket pindah rak; lokasi baru tampil di tabel | P-11 | E: paket dipindah rak | |
@@ -237,9 +245,9 @@ Kriteria selesai issue #7 meminta setiap skenario merujuk tes E2E yang membuktik
 | --- | --- | --- | --- |
 | Pencatatan mundur lewat layar Penerimaan | P-18 | Integrasi `workflow.test.ts` | **Tes E2E ditambahkan**: `tests/e2e/x-uat-gaps.spec.ts` |
 | Pindah rak lewat layar Stok | P-11 | Integrasi `workflow.test.ts` | **Tes E2E ditambahkan**: `tests/e2e/x-uat-gaps.spec.ts` |
-| Manifest retur multi-tray dari unit | P-07 | Integrasi `manifest.test.ts` | **Belum ada issue**: layar unit dan penerimaan untuk manifest belum dibangun (PRD bagian 6, CSSD-02) |
+| Manifest retur multi-tray dari unit | P-07 | Integrasi `manifest.test.ts`, E2E `tests/e2e/zz-manifest.spec.ts` | **Tes E2E ditambahkan**: layar unit dan penerimaan ada (PR #26) |
 | Tanpa kebijakan metode, siklus tidak bisa diselesaikan | P-05 | Integrasi `workflow.test.ts` | **Belum ada issue**: butuh metode tanpa kebijakan di data latihan, sedangkan seed mengisi kebijakan untuk kedua metode |
-| Reservasi paket untuk permintaan | P-06, P-12 | Belum ada kode | **Sudah ada issue**: #5 |
+| Reservasi paket untuk permintaan | P-06, P-12 | Integrasi `workflow.test.ts`, E2E `tests/e2e/workflow.spec.ts` | **Selesai**: aturan dan layar ada (PR #25) |
 | Notifikasi recall otomatis ke unit | P-13 | Belum ada kode | **Belum ada issue**: backlog `docs/HANDOFF.md`, kanal notifikasi diputuskan RS |
 | Lampiran bukti siklus (cetakan mesin, foto BI) | P-10 | Belum ada kode | **Belum ada issue**: backlog `docs/HANDOFF.md` |
 

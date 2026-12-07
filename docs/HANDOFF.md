@@ -24,13 +24,12 @@ Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di
 
 Setiap issue berisi kriteria selesai dan perintah siap salin untuk agen.
 
-| Anggota         | Area | Issue                                                                                     |
-| --------------- | ---- | ----------------------------------------------------------------------------------------- |
-| @palapip16      | C    | [#5 Reservasi paket untuk permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/5) |
-| belum di-assign | C    | [#21 Layar manifest retur](https://github.com/rizzdkp/sterilink-cssd/issues/21)           |
-| @fikriplg       | E    | [#7 Naskah UAT per peran untuk G5](https://github.com/rizzdkp/sterilink-cssd/issues/7)    |
+| Anggota         | Area | Issue                                                                                  |
+| --------------- | ---- | -------------------------------------------------------------------------------------- |
+| belum di-assign | C    | [#21 Layar manifest retur](https://github.com/rizzdkp/sterilink-cssd/issues/21)        |
+| @fikriplg       | E    | [#7 Naskah UAT per peran untuk G5](https://github.com/rizzdkp/sterilink-cssd/issues/7) |
 
-Sudah selesai dan tertutup: #4 lewat PR #12, #6 lewat PR #11, #8 lewat PR #10, #13 lewat PR #17.
+Sudah selesai dan tertutup: #4 lewat PR #12, #5 lewat PR #25, #6 lewat PR #11, #8 lewat PR #10, #13 lewat PR #17.
 
 Tugas berikutnya diambil dari "Backlog siap diambil" di bawah: buat issue dulu, beri label area, lalu assign.
 
