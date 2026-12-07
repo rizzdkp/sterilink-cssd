@@ -2,18 +2,18 @@
 # Aturan terakhir yang cocok yang berlaku, jadi pola umum ditulis lebih dulu.
 
 # Bawaan: semua berkas yang tidak masuk area mana pun.
-*                                   @rizzdkp
+*                                   @rizzdkp @Naufal0306
 
 # A. Platform dan keamanan
-/.github/                           @rizzdkp
-/package.json                       @rizzdkp
-/pnpm-lock.yaml                     @rizzdkp
-/src/proxy.ts                       @rizzdkp
-/src/instrumentation.ts             @rizzdkp
-/src/server/auth.ts                 @rizzdkp
-/src/server/identity.ts             @rizzdkp
-/src/server/accounts.ts             @rizzdkp
-/src/server/backup.ts               @rizzdkp
+/.github/                           @rizzdkp @Naufal0306
+/package.json                       @rizzdkp @Naufal0306
+/pnpm-lock.yaml                     @rizzdkp @Naufal0306
+/src/proxy.ts                       @rizzdkp @Naufal0306
+/src/instrumentation.ts             @rizzdkp @Naufal0306
+/src/server/auth.ts                 @rizzdkp @Naufal0306
+/src/server/identity.ts             @rizzdkp @Naufal0306
+/src/server/accounts.ts             @rizzdkp @Naufal0306
+/src/server/backup.ts               @rizzdkp @Naufal0306
 
 # B. Data dan alur domain
 /prisma/                            @palapip16
