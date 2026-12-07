@@ -104,7 +104,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | CSSD-07 Stok | Ketersediaan, kedaluwarsa, satu pemenang | P-11, P-12 | Reservasi paket untuk permintaan sebelum dikirim |
 | CSSD-08 Distribusi | Konfirmasi per paket, lingkup unit | P-12 | Referensi klinis penggunaan (butuh kontrak RME) |
 | CSSD-09 Recall | Blok, tindak lanjut per item, CAPA | P-13 | Notifikasi otomatis ke unit |
-| CSSD-10 Laporan dan audit | Periode, denominator, zona, izin ekspor | P-14, P-15, P-16 | Dasbor tren grafik |
+| CSSD-10 Laporan dan audit | Periode, denominator, zona, izin ekspor | P-14, P-15, P-16 | Selesai (termasuk dasbor tren bulanan dengan pembilang/penyebut dan ekspor CSV) |
 | CSSD-11 Perangkat dan integrasi | Cetak, scanner, konektor | P-09 (cetak lewat peramban, scanner sebagai keyboard) | Adapter printer label, impor mesin, outbox integrasi |
 | CSSD-12 Operasi | Backup, downtime, audit | P-17, P-18 | Observabilitas (metrik, alarm) dan uji restore terjadwal |
 | CSSD-13 Visual dan aksesibilitas | Acuan 1586x992, reflow, keyboard | Semua layar | Selesai; diuji axe WCAG 2.2 AA dan reflow 1440/1280/1024/390 |
