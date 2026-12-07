@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react/dist/ssr';
 import type { Icon } from '@phosphor-icons/react';
 import type { EvidenceOutcome, QueueStatus } from '@/generated/prisma/enums';
+import type { BackupVerificationStatus } from '@/server/backup';
 import { OUTCOME_META, STATUS_META, type Tone } from '@/lib/format';
 
 // Status tidak pernah disampaikan lewat warna saja: setiap tag membawa ikon dan
@@ -62,4 +63,22 @@ export function OutcomeTag({ outcome, observedAt }: { outcome: EvidenceOutcome; 
 /** Tag status umum untuk tahap kasus, posisi paket, serah terima dan recall. */
 export function Tag({ label, tone }: { label: string; tone: Tone }) {
   return <span className={`tag tag--${tone}`}>{label}</span>;
+}
+
+const BACKUP_STATUS_META: Record<BackupVerificationStatus, { label: string; tone: Tone; icon: Icon }> = {
+  verified: { label: 'Berhasil', tone: 'pass', icon: CheckCircleIcon },
+  failed: { label: 'Gagal', tone: 'hold', icon: XCircleIcon },
+  unverified: { label: 'Belum terverifikasi', tone: 'neutral', icon: HourglassIcon },
+};
+
+/** Status verifikasi integritas backup: selalu tampil sebagai ikon dan teks, bukan warna saja. */
+export function BackupStatusTag({ status }: { status: BackupVerificationStatus }) {
+  const meta = BACKUP_STATUS_META[status];
+  const StatusIcon = meta.icon;
+  return (
+    <span className={`tag tag--${meta.tone}`}>
+      <StatusIcon aria-hidden weight="bold" size={14} />
+      {meta.label}
+    </span>
+  );
 }
