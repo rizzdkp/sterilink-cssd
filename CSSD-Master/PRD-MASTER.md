@@ -129,7 +129,7 @@ Aplikasi menyediakan alatnya; keputusannya milik rumah sakit. Status ini **tidak
 | G2 | SOP/IFU per metode: indikator wajib, masa simpan per set, isi set | Master: Kebijakan, Set | CSSD, PPI |
 | G3 | Server, jaringan, HTTPS, scanner dan printer label diuji pada label nyata | README bagian Pemasangan | TI |
 | G4 | Retensi data, akses ekspor, kebutuhan integrasi RME | Peran Auditor, ekspor | RME, privasi, legal |
-| G5 | UAT per peran, uji restore backup, pelatihan, tanda tangan peluncuran | Data latihan, halaman Backup | Pemilik layanan |
+| G5 | UAT per peran, uji restore backup, pelatihan, tanda tangan peluncuran. Naskah uji: [05-UAT-PER-PERAN.md](05-UAT-PER-PERAN.md) | Data latihan, halaman Backup | Pemilik layanan |
 
 ## 9. Cara kerja tim
 
