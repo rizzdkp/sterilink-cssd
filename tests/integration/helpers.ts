@@ -13,16 +13,21 @@ export async function actorByUsername(username: string): Promise<Actor> {
 export async function allGood(caseCode: string): Promise<InspectionLineInput[]> {
   const found = await prisma.reprocessingCase.findFirstOrThrow({
     where: { code: caseCode },
-    include: { tray: { include: { setTemplate: { include: { components: true } } } } },
+    include: { recipe: { include: { components: true } } },
   });
-  return found.tray.setTemplate.components.map((component) => ({
+  return found.recipe.components.map((component) => ({
     componentId: component.id,
     actual: component.quantity,
     condition: 'OK' as const,
   }));
 }
 
+/** Jumlah komponen harapan menurut versi resep set yang berlaku. */
 export async function expectedOf(setTemplateId: string): Promise<number> {
-  const components = await prisma.setComponent.findMany({ where: { setTemplateId } });
-  return components.reduce((sum, item) => sum + item.quantity, 0);
+  const recipe = await prisma.setRecipe.findFirstOrThrow({
+    where: { setTemplateId },
+    orderBy: { version: 'desc' },
+    include: { components: true },
+  });
+  return recipe.components.reduce((sum, item) => sum + item.quantity, 0);
 }

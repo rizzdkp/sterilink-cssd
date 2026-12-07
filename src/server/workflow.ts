@@ -106,7 +106,7 @@ export async function audit(
   });
 }
 
-const CONFLICT_MESSAGE = 'Data sudah diubah pengguna lain. Muat ulang halaman untuk melihat keadaan terbaru.';
+export const CONFLICT_MESSAGE = 'Data sudah diubah pengguna lain. Muat ulang halaman untuk melihat keadaan terbaru.';
 
 // Pencatatan mundur saat downtime (PRD-MASTER P-18): paling jauh 72 jam, wajib alasan.
 const MAX_BACKDATE_MS = 72 * 60 * 60 * 1000;
@@ -134,6 +134,16 @@ export function resolveOccurredAt(occurredAt: Date | null | undefined, reason: s
   return { at: occurredAt, reason: text.slice(0, 300) };
 }
 
+/**
+ * Include Prisma untuk resep set yang berlaku (versi tertinggi) beserta komponennya:
+ * `setTemplate: { include: { recipes: currentRecipe } }`, lalu `recipes[0]`.
+ */
+export const currentRecipe = {
+  orderBy: { version: 'desc' },
+  take: 1,
+  include: { components: { orderBy: { sortOrder: 'asc' } } },
+} as const satisfies Prisma.SetTemplate$recipesArgs;
+
 export function expectedComponents(components: { quantity: number }[]) {
   return components.reduce((sum, item) => sum + item.quantity, 0);
 }
@@ -156,14 +166,16 @@ export async function receiveTray(
   return prisma.$transaction(async (tx) => {
     const tray = await tx.tray.findUnique({
       where: { facilityId_code: { facilityId: actor.facilityId, code: input.trayCode } },
-      include: { setTemplate: { include: { components: true } } },
+      include: { setTemplate: { include: { recipes: currentRecipe } } },
     });
     // Tray fasilitas lain dijawab sama dengan tray yang tidak ada.
     if (!tray || !tray.active) throw new DomainError('CSSD_NOT_FOUND', `Tray ${input.trayCode} tidak dikenal di fasilitas ini.`);
 
     const unit = await tx.unit.findFirst({ where: { id: input.originUnitId, facilityId: actor.facilityId, active: true } });
     if (!unit) throw new DomainError('CSSD_VALIDATION', 'Pilih unit asal yang aktif.');
-    if (tray.setTemplate.components.length === 0) {
+    // Kasus terikat ke versi resep yang berlaku saat tray diterima.
+    const recipe = tray.setTemplate.recipes[0];
+    if (!recipe || recipe.components.length === 0) {
       throw new DomainError(
         'CSSD_POLICY_MISSING',
         `Isi set ${tray.setTemplate.name} belum diatur. Minta admin mengisi daftar komponennya.`,
@@ -187,7 +199,7 @@ export async function receiveTray(
       throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} tercatat sebagai paket ${livePackage.code} yang belum diterima unit.`);
     }
 
-    const expected = expectedComponents(tray.setTemplate.components);
+    const expected = expectedComponents(recipe.components);
     const note = input.conditionNote?.trim() || null;
     if (input.actualCount !== expected && !note) {
       throw new DomainError('CSSD_VALIDATION', `Jumlah aktual ${input.actualCount} berbeda dari harapan ${expected}. Isi catatan selisih.`);
@@ -206,6 +218,7 @@ export async function receiveTray(
         facilityId: actor.facilityId,
         code,
         trayId: tray.id,
+        recipeId: recipe.id,
         originUnitId: unit.id,
         expectedCount: expected,
         actualCount: input.actualCount,
@@ -222,7 +235,7 @@ export async function receiveTray(
       'CASE',
       code,
       [tray.code, ...returned.map((item) => item.code)],
-      `Dari ${unit.code}. Harapan ${expected}, aktual ${input.actualCount}.${note ? ` ${note}` : ''}${when.reason ? ` Dicatat mundur: ${when.reason}.` : ''}`,
+      `Dari ${unit.code}. Resep versi ${recipe.version}. Harapan ${expected}, aktual ${input.actualCount}.${note ? ` ${note}` : ''}${when.reason ? ` Dicatat mundur: ${when.reason}.` : ''}`,
     );
     return created;
   });
@@ -231,7 +244,7 @@ export async function receiveTray(
 async function loadCase(tx: Tx, actor: Actor, code: string, expectedVersion: number) {
   const found = await tx.reprocessingCase.findUnique({
     where: { facilityId_code: { facilityId: actor.facilityId, code } },
-    include: { tray: { include: { setTemplate: { include: { components: { orderBy: { sortOrder: 'asc' } } } } } } },
+    include: { tray: true, recipe: { include: { components: { orderBy: { sortOrder: 'asc' } } } } },
   });
   if (!found) throw new DomainError('CSSD_NOT_FOUND', `Kasus ${code} tidak ditemukan.`);
   if (found.version !== expectedVersion) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
@@ -287,8 +300,12 @@ export async function recordInspection(
   return prisma.$transaction(async (tx) => {
     const found = await loadCase(tx, actor, input.caseCode, input.expectedVersion);
     if (found.status !== 'INSPECTION') throw new DomainError('CSSD_INVALID_STATE', 'Kasus ini tidak sedang menunggu inspeksi.');
-    const components = found.tray.setTemplate.components;
+    // Checklist mengikuti versi resep kasus ini, bukan isi set terbaru di Master.
+    const components = found.recipe.components;
     if (components.length === 0) throw new DomainError('CSSD_POLICY_MISSING', 'Isi set belum diatur admin.');
+    if (input.lines.some((item) => !components.some((component) => component.id === item.componentId))) {
+      throw new DomainError('CSSD_VALIDATION', 'Daftar komponen tidak cocok dengan resep kasus ini. Muat ulang halaman lalu isi lagi.');
+    }
 
     const lines = components.map((component) => {
       const line = input.lines.find((item) => item.componentId === component.id);
@@ -314,6 +331,7 @@ export async function recordInspection(
     await tx.inspection.create({
       data: {
         caseId: found.id,
+        recipeId: found.recipeId,
         outcome: passed ? 'PASS' : 'FAIL',
         actualCount,
         note,

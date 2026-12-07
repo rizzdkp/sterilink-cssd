@@ -1,6 +1,7 @@
 // Query baca untuk area Master. Semuanya dibatasi fasilitas admin.
 import { prisma } from './db';
 import type { Actor } from './identity';
+import { currentRecipe } from './workflow';
 
 export async function getFacilityAdmin(actor: Actor) {
   const [facility, policies] = await Promise.all([
@@ -26,7 +27,7 @@ export async function getSetsAdmin(actor: Actor) {
   const [sets, trays, units] = await Promise.all([
     prisma.setTemplate.findMany({
       where: { facilityId: actor.facilityId },
-      include: { components: { orderBy: { sortOrder: 'asc' } }, _count: { select: { trays: true } } },
+      include: { recipes: currentRecipe, _count: { select: { trays: true } } },
       orderBy: [{ active: 'desc' }, { name: 'asc' }],
     }),
     prisma.tray.findMany({

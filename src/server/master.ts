@@ -4,7 +4,7 @@ import type { SterilizationMethod } from '@/generated/prisma/enums';
 import { FACILITY_TIME_ZONES } from './accounts';
 import { prisma } from './db';
 import type { Actor } from './identity';
-import { DomainError, audit, requireCapability } from './workflow';
+import { CONFLICT_MESSAGE, DomainError, audit, currentRecipe, requireCapability } from './workflow';
 
 const CODE = /^[A-Z0-9][A-Z0-9-]{0,19}$/;
 
@@ -114,7 +114,12 @@ export interface ComponentInput {
   quantity: number;
 }
 
-/** Simpan set dan isi komponennya. Riwayat inspeksi menyimpan salinan nama dan jumlah, jadi revisi aman. */
+/**
+ * Simpan set dan isi komponennya. Isi set diversikan: set baru mendapat resep versi 1,
+ * dan setiap perubahan komponen atau jumlah membuat versi baru. Versi lama tidak
+ * diubah, jadi kasus dan inspeksi lama tetap menunjuk isi yang dipakai saat itu.
+ * Mengubah set yang sudah ada wajib menyertakan expectedVersion dari layar.
+ */
 export async function saveSetTemplate(
   actor: Actor,
   input: {
@@ -125,6 +130,7 @@ export async function saveSetTemplate(
     shelfLifeDays: number;
     active: boolean;
     components: ComponentInput[];
+    expectedVersion?: number;
   },
 ) {
   requireCapability(actor, 'master:manage');
@@ -153,14 +159,21 @@ export async function saveSetTemplate(
     if (clash && clash.id !== input.id) throw new DomainError('CSSD_INVALID_STATE', `Kode set ${setCode} sudah dipakai.`);
     const total = components.reduce((sum, item) => sum + item.quantity, 0);
     if (input.id) {
-      const found = await tx.setTemplate.findFirst({ where: { id: input.id, facilityId: actor.facilityId } });
+      const found = await tx.setTemplate.findFirst({
+        where: { id: input.id, facilityId: actor.facilityId },
+        include: { recipes: currentRecipe },
+      });
       if (!found) throw new DomainError('CSSD_NOT_FOUND', 'Set tidak ditemukan.');
-      // Kasus yang sedang diinspeksi memakai isi lama; revisi isi menunggu kasusnya selesai.
+      if (found.version !== input.expectedVersion) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+      // Kasus yang sedang diterima atau diinspeksi terikat ke versi resep saat ini;
+      // revisi isi menunggu kasusnya dikemas agar checklist tidak berubah di tengah jalan.
       const inFlight = await tx.reprocessingCase.count({
         where: { tray: { setTemplateId: found.id }, status: { in: ['RECEIVED', 'INSPECTION'] } },
       });
-      const old = await tx.setComponent.findMany({ where: { setTemplateId: found.id } });
+      const current = found.recipes[0];
+      const old = current?.components ?? [];
       const changed =
+        !current ||
         old.length !== components.length ||
         old.some((item) => {
           const match = components.find((next) => next.name === item.name);
@@ -174,13 +187,18 @@ export async function saveSetTemplate(
       }
       await tx.setTemplate.update({
         where: { id: found.id },
-        data: { code: setCode, name, description, shelfLifeDays: input.shelfLifeDays, active: input.active },
+        data: { code: setCode, name, description, shelfLifeDays: input.shelfLifeDays, active: input.active, version: { increment: 1 } },
       });
+      // Versi baru ditambahkan; baris resep dan komponen versi lama tidak disentuh.
+      const recipeVersion = changed || !current ? (current?.version ?? 0) + 1 : current.version;
       if (changed) {
-        await tx.inspectionLine.updateMany({ where: { componentId: { in: old.map((item) => item.id) } }, data: { componentId: null } });
-        await tx.setComponent.deleteMany({ where: { setTemplateId: found.id } });
-        await tx.setComponent.createMany({
-          data: components.map((item, index) => ({ setTemplateId: found.id, name: item.name, quantity: item.quantity, sortOrder: index })),
+        await tx.setRecipe.create({
+          data: {
+            setTemplateId: found.id,
+            version: recipeVersion,
+            createdBy: actor.id,
+            components: { create: components.map((item, index) => ({ name: item.name, quantity: item.quantity, sortOrder: index })) },
+          },
         });
       }
       await audit(
@@ -190,7 +208,7 @@ export async function saveSetTemplate(
         'SET',
         setCode,
         [],
-        `${name}: ${components.length} jenis komponen, ${total} buah, masa simpan ${input.shelfLifeDays} hari${changed ? ', isi direvisi' : ''}${input.active ? '' : ', dinonaktifkan'}.`,
+        `${name}: ${components.length} jenis komponen, ${total} buah, masa simpan ${input.shelfLifeDays} hari${changed ? `, isi direvisi menjadi versi resep ${recipeVersion}` : `, versi resep ${recipeVersion} tetap`}${input.active ? '' : ', dinonaktifkan'}.`,
       );
     } else {
       await tx.setTemplate.create({
@@ -200,7 +218,13 @@ export async function saveSetTemplate(
           name,
           description,
           shelfLifeDays: input.shelfLifeDays,
-          components: { create: components.map((item, index) => ({ name: item.name, quantity: item.quantity, sortOrder: index })) },
+          recipes: {
+            create: {
+              version: 1,
+              createdBy: actor.id,
+              components: { create: components.map((item, index) => ({ name: item.name, quantity: item.quantity, sortOrder: index })) },
+            },
+          },
         },
       });
       await audit(
@@ -210,7 +234,7 @@ export async function saveSetTemplate(
         'SET',
         setCode,
         [],
-        `${name}: ${components.length} jenis komponen, ${total} buah, masa simpan ${input.shelfLifeDays} hari.`,
+        `${name}: ${components.length} jenis komponen, ${total} buah, masa simpan ${input.shelfLifeDays} hari, versi resep 1.`,
       );
     }
   });
@@ -283,7 +307,8 @@ export async function setupChecklist(facilityId: string) {
     prisma.location.count({ where: { facilityId, active: true } }),
     prisma.device.findMany({ where: { facilityId, active: true }, select: { method: true } }),
     prisma.setTemplate.count({ where: { facilityId, active: true } }),
-    prisma.setTemplate.count({ where: { facilityId, active: true, components: { none: {} } } }),
+    // Hanya resep versi 1 hasil migrasi set yang kosong bisa tanpa komponen; revisi selalu berisi.
+    prisma.setTemplate.count({ where: { facilityId, active: true, recipes: { none: { components: { some: {} } } } } }),
     prisma.tray.count({ where: { facilityId, active: true } }),
     prisma.monitoringPolicy.findMany({ where: { facilityId }, select: { method: true } }),
     prisma.user.count({ where: { facilityId, active: true, role: { not: 'ADMIN' } } }),
