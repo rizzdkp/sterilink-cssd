@@ -3,9 +3,10 @@ import { ActionForm, SubmitButton } from '@/components/cssd/action-form';
 import { AdminNav } from '@/components/cssd/admin-nav';
 import { NoAccess } from '@/components/cssd/no-access';
 import { PageHeader } from '@/components/cssd/page-header';
+import { BackupStatusTag } from '@/components/cssd/status-tag';
 import { formatDate, formatTime } from '@/lib/format';
 import { backupNowAction } from '@/server/admin-actions';
-import { BACKUP_DIR, listBackups } from '@/server/backup';
+import { getBackupDir, listBackups } from '@/server/backup';
 import { can, getActor } from '@/server/identity';
 
 export const metadata: Metadata = { title: 'Backup' };
@@ -18,6 +19,8 @@ export default async function BackupPage() {
   const actor = await getActor();
   if (!actor || !can(actor, 'backup:manage')) return <NoAccess />;
   const files = listBackups();
+  const latest = files[0] ?? null;
+  const backupDir = getBackupDir();
 
   return (
     <>
@@ -39,9 +42,36 @@ export default async function BackupPage() {
           </ActionForm>
         </section>
 
+        <section className="card" aria-labelledby="status-terakhir-judul">
+          <h2 id="status-terakhir-judul">Status backup terakhir</h2>
+          {latest ? (
+            <dl className="facts">
+              <div>
+                <dt>Verifikasi integritas</dt>
+                <dd>
+                  <BackupStatusTag status={latest.verificationStatus} />
+                </dd>
+              </div>
+              <div>
+                <dt>Berkas</dt>
+                <dd className="num">{latest.name}</dd>
+              </div>
+              <div>
+                <dt>{latest.verifiedAt ? 'Diverifikasi' : 'Dibuat'}</dt>
+                <dd className="num">
+                  {formatDate((latest.verifiedAt ?? latest.createdAt).toISOString(), actor.timeZone)},{' '}
+                  {formatTime((latest.verifiedAt ?? latest.createdAt).toISOString(), actor.timeZone)}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="muted">Belum ada backup yang tercatat.</p>
+          )}
+        </section>
+
         <section className="card" aria-labelledby="daftar-judul">
           <h2 id="daftar-judul">Berkas backup ({files.length})</h2>
-          <p className="muted num">Lokasi di server: {BACKUP_DIR}</p>
+          <p className="muted num">Lokasi di server: {backupDir}</p>
           {files.length === 0 ? (
             <p className="muted">Belum ada backup. Backup otomatis pertama dibuat dalam satu jam setelah aplikasi berjalan.</p>
           ) : (
@@ -52,6 +82,7 @@ export default async function BackupPage() {
                     <th scope="col">Berkas</th>
                     <th scope="col">Dibuat</th>
                     <th scope="col">Ukuran</th>
+                    <th scope="col">Verifikasi</th>
                     <th scope="col">
                       <span className="visually-hidden">Unduh</span>
                     </th>
@@ -68,6 +99,9 @@ export default async function BackupPage() {
                         {formatTime(file.createdAt.toISOString(), actor.timeZone)}
                       </td>
                       <td className="num">{size(file.size)}</td>
+                      <td>
+                        <BackupStatusTag status={file.verificationStatus} />
+                      </td>
                       <td>
                         <a href={`/api/v1/cssd/backup/${file.name}`} download>
                           Unduh

@@ -1,6 +1,6 @@
 # Cara kerja tim
 
-Proyek ini dikerjakan lima orang. Aturan di sini menjaga dua hal: kode tetap konsisten walau ditulis banyak tangan, dan setiap perubahan tercatat atas username GitHub orang yang mengerjakannya.
+Proyek ini dikerjakan enam orang. Aturan di sini menjaga dua hal: kode tetap konsisten walau ditulis banyak tangan, dan setiap perubahan tercatat atas username GitHub orang yang mengerjakannya.
 
 Lingkup produk dan status requirement ada di [CSSD-Master/PRD-MASTER.md](CSSD-Master/PRD-MASTER.md). Bila ragu apakah sebuah perubahan termasuk lingkup, cek di sana dulu.
 
@@ -81,15 +81,15 @@ Contoh: `feat(stok): tarik paket kedaluwarsa dari rak`, `fix(label): cetak ulang
 
 ## Pembagian area
 
-Setiap area punya satu pemilik yang menjadi reviewer utama. Semua anggota boleh mengubah area mana pun, tetapi PR yang menyentuh suatu area perlu disetujui pemiliknya.
+Setiap area punya pemilik yang menjadi reviewer utama; area A dipegang dua orang. Semua anggota boleh mengubah area mana pun, tetapi PR yang menyentuh suatu area perlu disetujui pemiliknya.
 
-| Area                     | Lingkup kode                                                                                | Pemilik              |
-| ------------------------ | ------------------------------------------------------------------------------------------- | -------------------- |
-| A. Platform dan keamanan | `src/server/auth.ts`, `identity.ts`, `accounts.ts`, `backup.ts`, `src/proxy.ts`, `.github/` | @rizzdkp             |
-| B. Data dan alur domain  | `prisma/`, `src/server/workflow.ts`, `master.ts`, `src/server/queue/`                       | @palapip16 (Nouval)  |
-| C. Layar operasional     | `src/app/cssd/` antrean, penerimaan, batch, stok, distribusi, permintaan                    | @androoo30 (Leandro) |
-| D. Supervisi dan admin   | `src/app/cssd/admin`, `reports`, `audit`, `trace`, `recalls`, `src/server/reports.ts`       | @ShareMen216 (Faiz)  |
-| E. Mutu, tes dan dokumen | `tests/`, `CSSD-Master/`, `README.md`, `DESIGN.md`                                          | @fikriplg (Fikri)    |
+| Area                     | Lingkup kode                                                                                                               | Pemilik                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| A. Platform dan keamanan | `src/server/auth.ts`, `identity.ts`, `accounts.ts`, `backup.ts`, `src/proxy.ts`, `.github/`                                | @rizzdkp, @Naufal0306 (Naufal) |
+| B. Data dan alur domain  | `prisma/`, `src/server/workflow.ts`, `master.ts`, `src/server/queue/`                                                      | @androoo30 (Leandro)           |
+| C. Layar dan desain      | `src/app/cssd/` antrean, penerimaan, batch, stok, distribusi, permintaan; login, akun, `src/components/`, CSS, `DESIGN.md` | @palapip16 (Nouval)            |
+| D. Supervisi dan admin   | `src/app/cssd/admin`, `reports`, `audit`, `trace`, `recalls`, `src/server/reports.ts`                                      | @ShareMen216 (Faiz)            |
+| E. Mutu, tes dan dokumen | `tests/`, `CSSD-Master/`, `README.md`                                                                                      | @fikriplg (Fikri)              |
 
 Pemilik dicerminkan di `.github/CODEOWNERS`, sehingga GitHub otomatis meminta review pemilik area yang tersentuh PR. Pembagian bisa diubah lewat PR yang memperbarui tabel ini dan CODEOWNERS sekaligus.
 
@@ -103,7 +103,7 @@ Supaya hasilnya terasa ditulis satu orang:
 - **Tidak ada nilai klinis di kode.** Masa simpan, indikator wajib, isi set, unit dan mesin datang dari Master. Bila belum dikonfigurasi, tolak dengan pesan yang menyebut apa yang harus diisi.
 - **Tidak ada data contoh di jalur produksi.** Data latihan hanya lewat `pnpm db:seed:training`.
 - **Setiap perubahan perilaku disertai tes.** Aturan domain di `tests/integration`, alur layar di `tests/e2e`. Bug diperbaiki dengan tes yang gagal dulu.
-- **Tampilan mengikuti [DESIGN.md](DESIGN.md):** token warna dan jarak yang ada, ikon Phosphor, label status berupa teks (bukan warna saja), target sentuh 44 px.
+- **Tampilan mengikuti [DESIGN.md](DESIGN.md)** (pemegang desain: @palapip16): token warna dan jarak yang ada, ikon Phosphor, label status berupa teks (bukan warna saja), target sentuh 44 px.
 - **Bahasa:** teks antarmuka, pesan galat, komentar dan pesan commit dalam bahasa Indonesia. Nama variabel dan fungsi dalam bahasa Inggris.
 - **Jangan commit** database (`*.db`), rahasia (`.env*`, `prisma/.auth-secret`), kredensial latihan, atau folder `backups/`. Semuanya sudah ada di `.gitignore`.
 

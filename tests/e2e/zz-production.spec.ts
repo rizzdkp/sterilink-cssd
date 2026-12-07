@@ -178,15 +178,31 @@ test('auditor membaca audit tetapi tidak bisa membuka Master', async ({ page, co
   await expect(page.getByRole('heading', { name: 'Halaman ini bukan untuk peran Anda' })).toBeVisible();
 });
 
-test('admin membuat backup dan bisa mengunduhnya', async ({ page, context }) => {
+test('admin membuat backup, melihat status verifikasi, dan bisa mengunduhnya', async ({ page, context }) => {
   await loginAs(context, 'ADMIN');
   await page.goto('/cssd/admin/backup');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Buat backup' }).click();
   const name = await codeFrom(page, /Backup (cssd-\d{8}-\d{6}-manual\.db) dibuat/);
+  await expect(page.getByRole('region', { name: 'Status backup terakhir' })).toContainText('Berhasil');
+  await expect(page.locator('tr').filter({ hasText: name })).toContainText('Berhasil');
   const download = page.waitForEvent('download');
   await page.locator('tr').filter({ hasText: name }).getByRole('link', { name: 'Unduh' }).click();
   expect((await download).suggestedFilename()).toBe(name);
+});
+
+test('endpoint kesehatan terbuka tanpa sesi dan rute lain tetap terlindungi', async ({ context }) => {
+  const healthResponse = await context.request.get('/api/health');
+  expect([200, 503]).toContain(healthResponse.status());
+  const body = (await healthResponse.json()) as Record<string, unknown>;
+  expect(['ok', 'degraded']).toContain(body.status);
+  expect(Object.keys(body).sort()).toEqual(['backupAgeHours', 'database', 'status']);
+
+  const protectedApi = await context.request.get('/api/v1/cssd/queue');
+  expect(protectedApi.status()).toBe(401);
+
+  const protectedPage = await context.request.get('/cssd/admin/backup', { maxRedirects: 0 });
+  expect([302, 307]).toContain(protectedPage.status());
 });
 
 test('peran tanpa hak tidak bisa mengunduh backup lewat URL', async ({ context }) => {

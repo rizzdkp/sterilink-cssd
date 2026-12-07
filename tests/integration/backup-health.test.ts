@@ -1,0 +1,119 @@
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET as healthGet } from '@/app/api/health/route';
+import { ensureDailyBackup, listBackups, manualBackup, verifyBackup } from '@/server/backup';
+import { getHealthStatus } from '@/server/health';
+import { actorByUsername } from './helpers';
+
+let backupDir: string;
+const originalBackupDir = process.env.CSSD_BACKUP_DIR;
+
+beforeEach(() => {
+  backupDir = mkdtempSync(join(tmpdir(), 'cssd-backup-test-'));
+  process.env.CSSD_BACKUP_DIR = backupDir;
+});
+
+afterEach(() => {
+  if (originalBackupDir === undefined) {
+    delete process.env.CSSD_BACKUP_DIR;
+  } else {
+    process.env.CSSD_BACKUP_DIR = originalBackupDir;
+  }
+  rmSync(backupDir, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
+
+describe('verifikasi backup dan pemeriksaan kesehatan', () => {
+  it('backup harian dan manual lolos verifikasi integritas dan menyimpan metadata', async () => {
+    const admin = await actorByUsername('latihan.admin');
+
+    const daily = await ensureDailyBackup();
+    expect(daily).not.toBeNull();
+    expect(daily?.verificationStatus).toBe('verified');
+    expect(daily?.verifiedAt).toBeInstanceOf(Date);
+
+    const manual = await manualBackup(admin);
+    expect(manual.verificationStatus).toBe('verified');
+    expect(manual.verifiedAt).toBeInstanceOf(Date);
+
+    const listed = listBackups();
+    expect(listed.length).toBe(2);
+    expect(listed.every((item) => item.verificationStatus === 'verified' && item.verifiedAt !== null)).toBe(true);
+  });
+
+  it('berkas tanpa metadata berstatus belum terverifikasi', () => {
+    const name = 'cssd-20261201-010000.db';
+    writeFileSync(join(backupDir, name), 'dummy');
+
+    const listed = listBackups();
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.verificationStatus).toBe('unverified');
+    expect(listed[0]?.verifiedAt).toBeNull();
+  });
+
+  it('berkas rusak terdeteksi gagal, tidak dihapus, dan dicatat sebagai log JSON', async () => {
+    const name = 'cssd-20261202-010000-manual.db';
+    const filePath = join(backupDir, name);
+    writeFileSync(filePath, 'bukan-berkas-sqlite-yang-sah');
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await verifyBackup(name);
+    expect(result.verificationStatus).toBe('failed');
+    expect(result.verifiedAt).toBeInstanceOf(Date);
+    expect(existsSync(filePath)).toBe(true);
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const logged = JSON.parse(String(errorSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(logged.level).toBe('error');
+    expect(logged.task).toBe('backup-verify');
+
+    const listed = listBackups();
+    expect(listed[0]?.verificationStatus).toBe('failed');
+  });
+
+  it('endpoint kesehatan melaporkan ok saat backup terverifikasi masih baru dan tanpa detail sensitif', async () => {
+    await ensureDailyBackup();
+
+    const response = await healthGet();
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(body.status).toBe('ok');
+    expect(body.database).toBe('ok');
+    expect(typeof body.backupAgeHours).toBe('number');
+    expect(Object.keys(body).sort()).toEqual(['backupAgeHours', 'database', 'status']);
+  });
+
+  it('endpoint kesehatan melaporkan degraded bila backup terverifikasi lebih tua dari 26 jam atau tidak ada', async () => {
+    const emptyHealth = await getHealthStatus();
+    expect(emptyHealth.status).toBe('degraded');
+    expect(emptyHealth.backupAgeHours).toBeNull();
+
+    const daily = await ensureDailyBackup();
+    expect(daily).not.toBeNull();
+    const oldTime = new Date(Date.now() - 27 * 60 * 60 * 1000);
+    const filePath = join(backupDir, daily!.name);
+    utimesSync(filePath, oldTime, oldTime);
+    writeFileSync(`${filePath}.meta.json`, JSON.stringify({ status: 'verified', verifiedAt: oldTime.toISOString() }));
+
+    const staleHealth = await getHealthStatus();
+    expect(staleHealth.status).toBe('degraded');
+    expect(staleHealth.database).toBe('ok');
+    expect(staleHealth.backupAgeHours).toBeGreaterThan(26);
+  });
+
+  it('endpoint kesehatan melaporkan degraded tanpa detail galat bila database tidak bisa dibaca', async () => {
+    await ensureDailyBackup();
+    const health = await getHealthStatus(async () => {
+      throw new Error('SQLITE_CANTOPEN: /secret/path/prisma/dev.db');
+    });
+
+    expect(health.status).toBe('degraded');
+    expect(health.database).toBe('error');
+    expect(JSON.stringify(health)).not.toContain('SQLITE_CANTOPEN');
+    expect(JSON.stringify(health)).not.toContain('/secret/path');
+  });
+});
