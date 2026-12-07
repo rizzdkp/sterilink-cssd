@@ -235,8 +235,8 @@ Kriteria selesai issue #7 meminta setiap skenario merujuk tes E2E yang membuktik
 
 | Skenario | PRD | Tes yang ada | Keputusan |
 | --- | --- | --- | --- |
-| Pencatatan mundur lewat layar Penerimaan | P-18 | Integrasi `workflow.test.ts` | **Tes E2E ditambahkan**: `tests/e2e/zz-uat-gaps.spec.ts` |
-| Pindah rak lewat layar Stok | P-11 | Integrasi `workflow.test.ts` | **Tes E2E ditambahkan**: `tests/e2e/zz-uat-gaps.spec.ts` |
+| Pencatatan mundur lewat layar Penerimaan | P-18 | Integrasi `workflow.test.ts` | **Tes E2E ditambahkan**: `tests/e2e/x-uat-gaps.spec.ts` |
+| Pindah rak lewat layar Stok | P-11 | Integrasi `workflow.test.ts` | **Tes E2E ditambahkan**: `tests/e2e/x-uat-gaps.spec.ts` |
 | Manifest retur multi-tray dari unit | P-07 | Integrasi `manifest.test.ts` | **Belum ada issue**: layar unit dan penerimaan untuk manifest belum dibangun (PRD bagian 6, CSSD-02) |
 | Tanpa kebijakan metode, siklus tidak bisa diselesaikan | P-05 | Integrasi `workflow.test.ts` | **Belum ada issue**: butuh metode tanpa kebijakan di data latihan, sedangkan seed mengisi kebijakan untuk kedua metode |
 | Reservasi paket untuk permintaan | P-06, P-12 | Belum ada kode | **Sudah ada issue**: #5 |
@@ -275,14 +275,14 @@ Uji restore backup dilakukan ke server terpisah, bukan di server yang sedang diu
 | P-08 | 5.4 | `workflow.spec.ts`: operator pengemasan menginspeksi per komponen |
 | P-09 | 5.4 | `workflow.spec.ts`: operator pengemasan mencetak label |
 | P-10 | 5.5, 5.6 | `workflow.spec.ts`: operator mesin, reviewer melepas; `zz-production.spec.ts`: reviewer menahan |
-| P-11 | 5.7 | `zz-uat-gaps.spec.ts`: paket dipindah rak |
+| P-11 | 5.7 | `x-uat-gaps.spec.ts`: paket dipindah rak |
 | P-12 | 5.2, 5.7 | `workflow.spec.ts`: distribusi memenuhi permintaan, unit menerima dan mencatat penggunaan |
 | P-13 | 5.8 | `workflow.spec.ts`: supervisor membuka dan menutup recall |
 | P-14 | 5.8 | `workflow.spec.ts`: supervisor menelusuri |
 | P-15 | 5.8 | `zz-production.spec.ts`: laporan menampilkan rasio, dasbor tren bulanan |
 | P-16 | 5.8, 5.9 | `zz-production.spec.ts`: auditor membaca audit |
 | P-17 | 5.1, 5.9, 5.10 | `zz-production.spec.ts`: admin membuat backup, endpoint kesehatan |
-| P-18 | 5.3 | `zz-uat-gaps.spec.ts`: pencatatan mundur penerimaan |
+| P-18 | 5.3 | `x-uat-gaps.spec.ts`: pencatatan mundur penerimaan |
 
 ## 9. Hasil dan tanda tangan
 
