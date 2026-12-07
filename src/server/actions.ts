@@ -25,17 +25,20 @@ import {
   acknowledgePackage,
   cancelLoad,
   cancelRequest,
+  closeManifestLine,
   closeRecall,
   completeCycle,
   createLoad,
   createPackage,
   createRequest,
+  createReturnManifest,
   createTray,
   decideQuality,
   dispatchPackages,
   movePackages,
   openRecall,
   pullExpired,
+  receiveManifestLine,
   receiveTray,
   recordCleaning,
   recordEvidence,
@@ -47,6 +50,7 @@ import {
   updateRecallItem,
   type Decision,
   type InspectionLineInput,
+  type ManifestLineInput,
 } from './workflow';
 
 export interface ActionResult {
@@ -296,6 +300,61 @@ export const updateTrayAction: Action = async (_previous, form) =>
   run(async (actor) => {
     await updateTray(actor, { trayId: text(form, 'trayId'), homeUnitId: text(form, 'homeUnitId'), active: flag(form, 'active') });
     return 'Tray diperbarui.';
+  });
+
+// ---------- Manifest retur ----------
+
+/**
+ * Baris manifest dari form: pasangan `trayCode[]` dan `declaredCount[]` dengan urutan yang sama.
+ * Baris yang dua-duanya kosong dilewati, supaya layar boleh menyediakan baris cadangan.
+ */
+function manifestLines(form: FormData): ManifestLineInput[] {
+  const trayCodes = form.getAll('trayCode').map((value) => String(value).trim());
+  const counts = form.getAll('declaredCount').map((value) => String(value).trim());
+  if (trayCodes.length !== counts.length) throw new DomainError('CSSD_VALIDATION', 'Isian manifest tidak lengkap. Muat ulang halaman.');
+  const lines: ManifestLineInput[] = [];
+  trayCodes.forEach((raw, index) => {
+    const count = counts[index] ?? '';
+    if (!raw && !count) return;
+    const trayCode = normalizeScanCode(raw);
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', `Kode tray pada baris ${index + 1} kosong atau tidak valid.`);
+    if (!/^\d+$/.test(count)) throw new DomainError('CSSD_VALIDATION', `Isi jumlah komponen tray ${trayCode} dengan angka.`);
+    lines.push({ trayCode, declaredCount: Number(count) });
+  });
+  return lines;
+}
+
+export const createReturnManifestAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const lines = manifestLines(form);
+    const created = await createReturnManifest(actor, { lines, note: text(form, 'note') });
+    return `Manifest ${created.code} dikirim ke CSSD dengan ${lines.length} tray.`;
+  });
+
+export const receiveManifestLineAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const manifestCode = text(form, 'manifestCode');
+    const trayCode = normalizeScanCode(text(form, 'trayCode'));
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pindai atau ketik kode tray.');
+    const created = await receiveManifestLine(actor, {
+      manifestCode,
+      trayCode,
+      actualCount: int(form, 'actualCount'),
+      conditionNote: text(form, 'conditionNote'),
+      occurredAt: occurredAt(form, actor),
+      backdateReason: text(form, 'backdateReason'),
+      expectedVersion: int(form, 'version'),
+    });
+    return `Tray ${trayCode} dari manifest ${manifestCode} diterima sebagai kasus ${created.code}.`;
+  });
+
+export const closeManifestLineAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const manifestCode = text(form, 'manifestCode');
+    const trayCode = normalizeScanCode(text(form, 'trayCode'));
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pilih tray yang tidak tiba.');
+    await closeManifestLine(actor, { manifestCode, trayCode, note: text(form, 'note'), expectedVersion: int(form, 'version') });
+    return `Tray ${trayCode} di manifest ${manifestCode} dicatat tidak tiba.`;
   });
 
 // ---------- Penerimaan sampai paket ----------
