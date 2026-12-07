@@ -1,7 +1,7 @@
 // Fungsi produksi: login, akun, master, laporan, audit, backup. Berjalan terakhir
 // (nama berawalan zz) karena mengubah data latihan.
 import { expect, test } from '@playwright/test';
-import { codeFrom, expectAccessible, expectSaved, loginAs, rejection } from './helpers';
+import { codeFrom, expectAccessible, expectNoHorizontalScroll, expectSaved, loginAs, rejection } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -130,6 +130,44 @@ test('laporan menampilkan rasio dengan penyebut dan ekspor CSV tercatat di audit
   await page.goto('/cssd/audit?code=turnaround');
   await expectAccessible(page);
   await expect(page.getByRole('region', { name: /kejadian/ }).last()).toContainText('Data diekspor');
+});
+
+test('dasbor tren bulanan menampilkan grafik, alternatif tabel dengan penyebut, ekspor teraudit dan lulus aksesibilitas', async ({
+  page,
+  context,
+}) => {
+  await loginAs(context, 'SUPERVISOR');
+  await page.goto('/cssd/reports');
+  await expectAccessible(page);
+
+  const trendRegion = page.getByRole('region', { name: 'Tren bulanan', exact: true });
+  await expect(trendRegion).toBeVisible();
+  await expect(trendRegion.getByRole('img', { name: /Grafik tren bulanan Dekontaminasi gagal/ })).toBeVisible();
+
+  const trendTableRegion = page.getByRole('region', { name: 'Tabel data tren bulanan' });
+  await expect(trendTableRegion.locator('tbody tr')).toHaveCount(6);
+  await expect(trendTableRegion).toContainText(/\d+ dari \d+/);
+  await expect(trendTableRegion).toContainText('Tidak ada data');
+
+  await trendRegion.getByRole('link', { name: '3 bulan' }).click();
+  await expect(page).toHaveURL(/trend=3/);
+  await expect(page.getByRole('region', { name: 'Tabel data tren bulanan' }).locator('tbody tr')).toHaveCount(3);
+  await expectAccessible(page);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Unduh tren bulanan (CSV)' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^cssd-trend-.*\.csv$/);
+
+  await page.goto('/cssd/audit?code=trend');
+  await expect(page.getByRole('region', { name: /kejadian/ }).last()).toContainText('Data diekspor');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/cssd/reports');
+  await expectNoHorizontalScroll(page);
+
+  await loginAs(context, 'MACHINE');
+  const forbidden = await context.request.get('/api/v1/cssd/exports?kind=trend');
+  expect(forbidden.status()).toBe(403);
 });
 
 test('auditor membaca audit tetapi tidak bisa membuka Master', async ({ page, context }) => {
