@@ -7,6 +7,7 @@ import type { Actor } from '@/server/identity';
 import {
   DomainError,
   acknowledgePackage,
+  availableWhere,
   cancelRequest,
   closeRecall,
   completeCycle,
@@ -24,6 +25,8 @@ import {
   recordInspection,
   recordLabelPrint,
   recordUsage,
+  releaseReservations,
+  reservePackages,
   resolveOccurredAt,
   setDeviceStatus,
   startCycle,
@@ -432,6 +435,11 @@ describe('P-06: permintaan unit', () => {
       neededBy: new Date(Date.now() + 3_600_000),
     });
     const first = await releasedPackages(1);
+    await reservePackages(warehouse, {
+      requestCode: request.code,
+      packageCodes: first.packageCodes,
+      expectedVersion: request.version,
+    });
     await dispatchPackages(warehouse, {
       destinationUnitId: await unitId('OK'),
       packageCodes: first.packageCodes,
@@ -439,6 +447,11 @@ describe('P-06: permintaan unit', () => {
     });
     expect((await prisma.unitRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe('PARTIAL');
     const second = await releasedPackages(1);
+    await reservePackages(warehouse, {
+      requestCode: request.code,
+      packageCodes: second.packageCodes,
+      expectedVersion: (await prisma.unitRequest.findUniqueOrThrow({ where: { id: request.id } })).version,
+    });
     await dispatchPackages(warehouse, {
       destinationUnitId: await unitId('OK'),
       packageCodes: second.packageCodes,
@@ -472,6 +485,95 @@ describe('P-06: permintaan unit', () => {
     );
     await cancelRequest(unitOk, { requestCode: request.code, reason: 'Operasi ditunda', expectedVersion: 1 });
     expect((await prisma.unitRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe('CANCELLED');
+  });
+
+  it('satu pemenang: paket yang direservasi tidak bisa dipegang permintaan lain', async () => {
+    const set = await prisma.setTemplate.findFirstOrThrow({ where: { facilityId: admin.facilityId, code: 'SET-BEDAH-MAYOR' } });
+    const neededBy = new Date(Date.now() + 3_600_000);
+    const first = await createRequest(unitOk, { setTemplateId: set.id, quantity: 1, priority: 'ROUTINE', neededBy });
+    const second = await createRequest(unitVk, { setTemplateId: set.id, quantity: 1, priority: 'ROUTINE', neededBy });
+    const { packageCodes } = await releasedPackages(1);
+
+    await reservePackages(warehouse, { requestCode: first.code, packageCodes, expectedVersion: first.version });
+    await expectDomainError(
+      reservePackages(warehouse, { requestCode: second.code, packageCodes, expectedVersion: second.version }),
+      'CSSD_PACKAGE_UNAVAILABLE',
+    );
+    expect((await prisma.package.findFirstOrThrow({ where: { code: packageCodes[0] } })).reservedRequestId).toBe(first.id);
+    const free = await prisma.package.findMany({ where: availableWhere(admin.facilityId), select: { code: true } });
+    expect(free.map((item) => item.code)).not.toContain(packageCodes[0]);
+    await expectDomainError(
+      dispatchPackages(warehouse, { destinationUnitId: await unitId('VK'), packageCodes, requestCode: second.code }),
+      'CSSD_VALIDATION',
+    );
+
+    // Membatalkan permintaan melepas reservasi; paket bisa direservasi permintaan lain lalu dikirim.
+    await cancelRequest(unitOk, {
+      requestCode: first.code,
+      reason: 'Operasi ditunda',
+      expectedVersion: (await prisma.unitRequest.findUniqueOrThrow({ where: { id: first.id } })).version,
+    });
+    expect((await prisma.package.findFirstOrThrow({ where: { code: packageCodes[0] } })).reservedRequestId).toBeNull();
+    await reservePackages(warehouse, { requestCode: second.code, packageCodes, expectedVersion: second.version });
+    const handover = await dispatchPackages(warehouse, {
+      destinationUnitId: await unitId('VK'),
+      packageCodes,
+      requestCode: second.code,
+    });
+    const sent = await prisma.package.findFirstOrThrow({ where: { code: packageCodes[0] } });
+    expect([handover.code.startsWith('ST-'), sent.position, sent.reservedRequestId]).toEqual([true, 'DISPATCHED', null]);
+  });
+
+  it('reservasi ditolak untuk paket kedaluwarsa, diblokir recall, atau tanpa hak', async () => {
+    const set = await prisma.setTemplate.findFirstOrThrow({ where: { facilityId: admin.facilityId, code: 'SET-BEDAH-MAYOR' } });
+    const request = await createRequest(unitOk, {
+      setTemplateId: set.id,
+      quantity: 3,
+      priority: 'ROUTINE',
+      neededBy: new Date(Date.now() + 3_600_000),
+    });
+    const expired = await releasedPackages(1);
+    await expectDomainError(
+      reservePackages(receiving, { requestCode: request.code, packageCodes: expired.packageCodes, expectedVersion: request.version }),
+      'CSSD_FORBIDDEN',
+    );
+    await prisma.package.update({
+      where: { facilityId_code: { facilityId: admin.facilityId, code: expired.packageCodes[0]! } },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await expectDomainError(
+      reservePackages(warehouse, { requestCode: request.code, packageCodes: expired.packageCodes, expectedVersion: request.version }),
+      'CSSD_PACKAGE_UNAVAILABLE',
+    );
+
+    const recalled = await releasedPackages(1);
+    await openRecall(supervisor, { loadCode: recalled.loadCode, reason: 'Hasil BI terlambat' });
+    await expectDomainError(
+      reservePackages(warehouse, { requestCode: request.code, packageCodes: recalled.packageCodes, expectedVersion: request.version }),
+      'CSSD_PACKAGE_UNAVAILABLE',
+    );
+
+    // Reservasi bisa dilepas, lalu paket yang kedaluwarsa setelah direservasi tetap tidak bisa dikirim.
+    const late = await releasedPackages(1);
+    await reservePackages(warehouse, { requestCode: request.code, packageCodes: late.packageCodes, expectedVersion: request.version });
+    await releaseReservations(warehouse, {
+      requestCode: request.code,
+      expectedVersion: (await prisma.unitRequest.findUniqueOrThrow({ where: { id: request.id } })).version,
+    });
+    expect((await prisma.package.findFirstOrThrow({ where: { code: late.packageCodes[0] } })).reservedRequestId).toBeNull();
+    await reservePackages(warehouse, {
+      requestCode: request.code,
+      packageCodes: late.packageCodes,
+      expectedVersion: (await prisma.unitRequest.findUniqueOrThrow({ where: { id: request.id } })).version,
+    });
+    await prisma.package.update({
+      where: { facilityId_code: { facilityId: admin.facilityId, code: late.packageCodes[0]! } },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await expectDomainError(
+      dispatchPackages(warehouse, { destinationUnitId: await unitId('OK'), packageCodes: late.packageCodes, requestCode: request.code }),
+      'CSSD_PACKAGE_UNAVAILABLE',
+    );
   });
 });
 

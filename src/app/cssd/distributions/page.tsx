@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/cssd/page-header';
 import { Tag } from '@/components/cssd/status-tag';
 import { formatDate, formatTime } from '@/lib/format';
 import { LINE_OUTCOME, POSITION } from '@/lib/labels';
-import { acknowledgeAction, dispatchAction, usageAction } from '@/server/actions';
+import { acknowledgeAction, dispatchAction, releaseReservationAction, reserveStockAction, usageAction } from '@/server/actions';
 import { can, getActor } from '@/server/identity';
 import { getDistributionData } from '@/server/pages';
 
@@ -16,11 +16,14 @@ export const metadata: Metadata = { title: 'Distribusi' };
 export default async function DistributionsPage({ searchParams }: { searchParams: Promise<{ request?: string }> }) {
   const actor = await getActor();
   if (!actor || !can(actor, 'handover:read')) return <NoAccess />;
-  const { units, available, handovers, requests } = await getDistributionData(actor);
+  const { units, available, reserved, handovers, requests } = await getDistributionData(actor);
   // Dibuka dari halaman Permintaan: unit tujuan dan paket disaring sesuai permintaan itu.
   const requestCode = (await searchParams).request;
   const selectedRequest = requests.find((item) => item.code === requestCode) ?? null;
-  const pickable = selectedRequest ? available.filter((item) => item.setTemplateId === selectedRequest.setTemplateId) : available;
+  // Paket untuk dikirim: tanpa permintaan dari stok bebas; dengan permintaan hanya yang sudah direservasi.
+  const reservedForRequest = selectedRequest ? reserved.filter((item) => item.reservedRequestId === selectedRequest.id) : [];
+  const reservable = selectedRequest ? available.filter((item) => item.setTemplateId === selectedRequest.setTemplateId) : available;
+  const pickable = selectedRequest ? reservedForRequest : available;
   const canDispatch = can(actor, 'handover:create');
   const canAck = can(actor, 'handover:ack');
   const fmt = (date: Date) => `${formatDate(date.toISOString(), actor.timeZone)}, ${formatTime(date.toISOString(), actor.timeZone)}`;
@@ -38,18 +41,77 @@ export default async function DistributionsPage({ searchParams }: { searchParams
         }
       />
       <div className="stack">
+        {canDispatch && selectedRequest ? (
+          <section className="card" aria-labelledby="reservasi-judul">
+            <h2 id="reservasi-judul">Reservasi paket untuk {selectedRequest.code}</h2>
+            <p className="muted">
+              Paket yang direservasi disisihkan untuk permintaan ini dan tidak muncul sebagai tersedia untuk permintaan lain. Kirim dari
+              daftar reservasi di bawah.
+            </p>
+            {reservedForRequest.length === 0 ? (
+              <p className="muted">Belum ada paket direservasi untuk permintaan ini.</p>
+            ) : (
+              <ul className="handover__lines">
+                {reservedForRequest.map((item) => (
+                  <li key={item.id} className="handover__line">
+                    <span className="handover__package">
+                      <span className="strong num">{item.code}</span>
+                      <span className="muted">
+                        {item.location?.name ?? 'Belum ditempatkan'}
+                        {item.expiresAt ? `, kedaluwarsa ${formatDate(item.expiresAt.toISOString(), actor.timeZone)}` : ''}
+                      </span>
+                    </span>
+                    <Tag label="Direservasi" tone="wait" />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {reservedForRequest.length > 0 ? (
+              <ActionForm action={releaseReservationAction} className="button-row">
+                <input type="hidden" name="requestCode" value={selectedRequest.code} />
+                <input type="hidden" name="version" value={selectedRequest.version} />
+                <SubmitButton variant="danger">Lepas semua reservasi</SubmitButton>
+              </ActionForm>
+            ) : null}
+            {reservable.length === 0 ? (
+              <p className="muted">Tidak ada paket {selectedRequest.setTemplate.name} yang bebas untuk direservasi.</p>
+            ) : (
+              <ActionForm action={reserveStockAction}>
+                <input type="hidden" name="requestCode" value={selectedRequest.code} />
+                <input type="hidden" name="version" value={selectedRequest.version} />
+                <PackagePicker
+                  legend={`Paket ${selectedRequest.setTemplate.name} yang bisa direservasi`}
+                  columns={['Rak', 'Batch']}
+                  rows={reservable.map((item) => ({
+                    code: item.code,
+                    setName: item.setTemplate?.name ?? '-',
+                    details: [item.location?.name ?? 'Belum ditempatkan', item.load?.code ?? '-'],
+                  }))}
+                />
+                <div className="form-actions">
+                  <SubmitButton variant="secondary">Reservasi paket terpilih</SubmitButton>
+                </div>
+              </ActionForm>
+            )}
+          </section>
+        ) : null}
+
         {canDispatch ? (
           <section className="card" aria-labelledby="kirim-judul">
             <h2 id="kirim-judul">Kirim paket ke unit</h2>
-            {available.length === 0 ? (
-              <p className="muted">Tidak ada paket tersedia. Paket bisa dikirim setelah batch-nya dilepas.</p>
+            {pickable.length === 0 ? (
+              <p className="muted">
+                {selectedRequest
+                  ? 'Reservasi paket dulu di atas; pengiriman untuk permintaan memakai paket hasil reservasi.'
+                  : 'Tidak ada paket tersedia. Paket bisa dikirim setelah batch-nya dilepas.'}
+              </p>
             ) : (
               <ActionForm action={dispatchAction} key={selectedRequest?.code ?? 'bebas'}>
                 {selectedRequest ? (
                   <p className="request-banner">
                     Memenuhi <span className="strong num">{selectedRequest.code}</span>: {selectedRequest.setTemplate.name}, sisa{' '}
                     {selectedRequest.quantity - selectedRequest.fulfilled} set untuk unit {selectedRequest.unit.code}.{' '}
-                    <Link href="/cssd/distributions">Kirim tanpa permintaan</Link>
+                    {reservedForRequest.length} paket direservasi. <Link href="/cssd/distributions">Kirim tanpa permintaan</Link>
                   </p>
                 ) : null}
                 <input type="hidden" name="requestCode" value={selectedRequest?.code ?? ''} />

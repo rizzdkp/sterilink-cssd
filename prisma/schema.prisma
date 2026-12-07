@@ -411,6 +411,7 @@ model UnitRequest {
   createdAt     DateTime        @default(now())
   version       Int             @default(1)
   handovers     Handover[]
+  reservations  Package[]
 
   @@unique([facilityId, code])
   @@index([facilityId, status, neededBy])
@@ -612,6 +613,10 @@ model Package {
   destinationUnit   Unit?             @relation(fields: [destinationUnitId], references: [id])
   // Blok recall aktif: paket keluar dari ketersediaan di posisi mana pun.
   blocked           Boolean           @default(false)
+  // Reservasi satu permintaan terbuka; posisi fisik paket tidak berubah.
+  reservedRequestId String?
+  reservedRequest   UnitRequest?      @relation(fields: [reservedRequestId], references: [id])
+  reservedAt        DateTime?
   // Dihitung saat dilepas dari masa simpan set.
   expiresAt         DateTime?
   printCount        Int               @default(0)
@@ -624,6 +629,7 @@ model Package {
   @@index([loadId])
   @@index([facilityId, position, qualityStatus])
   @@index([facilityId, expiresAt])
+  @@index([facilityId, reservedRequestId])
 }
 
 model StageEvent {

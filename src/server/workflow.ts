@@ -1037,6 +1037,10 @@ export async function cancelRequest(actor: Actor, input: { requestCode: string; 
     if (found.status !== 'OPEN' && found.status !== 'PARTIAL')
       throw new DomainError('CSSD_INVALID_STATE', 'Permintaan ini sudah selesai atau dibatalkan.');
     const reason = requireText(input.reason, 'Tulis alasan pembatalan.');
+    const released = await tx.package.updateMany({
+      where: { facilityId: actor.facilityId, reservedRequestId: found.id },
+      data: { reservedRequestId: null, reservedAt: null, version: { increment: 1 } },
+    });
     await tx.unitRequest.update({ where: { id: found.id }, data: { status: 'CANCELLED', version: { increment: 1 } } });
     await audit(
       tx,
@@ -1045,22 +1049,94 @@ export async function cancelRequest(actor: Actor, input: { requestCode: string; 
       'REQUEST',
       found.code,
       [],
-      `${reason}. Sudah terkirim ${found.fulfilled} dari ${found.quantity}.`,
+      `${reason}. Sudah terkirim ${found.fulfilled} dari ${found.quantity}.${released.count > 0 ? ` ${released.count} reservasi dilepas.` : ''}`,
     );
   });
 }
 
 // ---------- Stok ----------
 
-/** Paket tersedia: dilepas, tidak diblokir, belum kedaluwarsa. */
+/** Paket tersedia: dilepas, tidak diblokir, belum kedaluwarsa, dan belum direservasi. */
 export function availableWhere(facilityId: string, now = new Date()): Prisma.PackageWhereInput {
   return {
     facilityId,
     position: 'AVAILABLE',
     qualityStatus: 'RELEASED',
     blocked: false,
+    reservedRequestId: null,
     OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
   };
+}
+
+/** Sisihkan paket tersedia untuk satu permintaan terbuka. */
+export async function reservePackages(actor: Actor, input: { requestCode: string; packageCodes: string[]; expectedVersion: number }) {
+  requireCapability(actor, 'handover:create');
+  return prisma.$transaction(async (tx) => {
+    const request = await tx.unitRequest.findUnique({
+      where: { facilityId_code: { facilityId: actor.facilityId, code: input.requestCode } },
+      include: { unit: true, setTemplate: true },
+    });
+    if (!request) throw new DomainError('CSSD_NOT_FOUND', `Permintaan ${input.requestCode} tidak ditemukan.`);
+    if (request.version !== input.expectedVersion) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+    if (request.status !== 'OPEN' && request.status !== 'PARTIAL')
+      throw new DomainError('CSSD_INVALID_STATE', `Permintaan ${request.code} sudah selesai atau dibatalkan.`);
+    const codes = [...new Set(input.packageCodes)];
+    if (codes.length === 0) throw new DomainError('CSSD_VALIDATION', 'Pilih minimal satu paket untuk direservasi.');
+    const packages = await tx.package.findMany({ where: { facilityId: actor.facilityId, code: { in: codes } } });
+    if (packages.length !== codes.length) throw new DomainError('CSSD_NOT_FOUND', 'Sebagian paket tidak ditemukan.');
+    const wrongSet = packages.filter((item) => item.setTemplateId !== request.setTemplateId);
+    if (wrongSet.length > 0)
+      throw new DomainError('CSSD_VALIDATION', `Paket ${wrongSet.map((item) => item.code).join(', ')} bukan jenis set yang diminta.`);
+    const reserved = await tx.package.count({ where: { facilityId: actor.facilityId, reservedRequestId: request.id } });
+    if (request.fulfilled + reserved + packages.length > request.quantity) {
+      throw new DomainError(
+        'CSSD_VALIDATION',
+        `Permintaan ${request.code} tinggal ${request.quantity - request.fulfilled - reserved} set yang belum direservasi.`,
+      );
+    }
+    // Satu pemenang: UPDATE hanya cocok bila paket masih tersedia dan belum direservasi.
+    const claimed = await tx.package.updateMany({
+      where: { ...availableWhere(actor.facilityId), id: { in: packages.map((item) => item.id) } },
+      data: { reservedRequestId: request.id, reservedAt: new Date(), version: { increment: 1 } },
+    });
+    if (claimed.count !== packages.length) {
+      throw new DomainError(
+        'CSSD_PACKAGE_UNAVAILABLE',
+        'Sebagian paket sudah direservasi permintaan lain, dikirim, ditahan, kedaluwarsa, atau tidak lagi tersedia. Muat ulang stok.',
+      );
+    }
+    const bumped = await tx.unitRequest.updateMany({
+      where: { id: request.id, version: input.expectedVersion },
+      data: { version: { increment: 1 } },
+    });
+    if (bumped.count !== 1) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+    await audit(tx, actor, 'Paket direservasi', 'REQUEST', request.code, codes, `${codes.length} paket untuk unit ${request.unit.code}.`);
+    return claimed.count;
+  });
+}
+
+/** Lepas semua reservasi satu permintaan; paket kembali tersedia. */
+export async function releaseReservations(actor: Actor, input: { requestCode: string; expectedVersion: number }) {
+  requireCapability(actor, 'handover:create');
+  return prisma.$transaction(async (tx) => {
+    const request = await tx.unitRequest.findUnique({
+      where: { facilityId_code: { facilityId: actor.facilityId, code: input.requestCode } },
+    });
+    if (!request) throw new DomainError('CSSD_NOT_FOUND', `Permintaan ${input.requestCode} tidak ditemukan.`);
+    if (request.version !== input.expectedVersion) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+    const released = await tx.package.updateMany({
+      where: { facilityId: actor.facilityId, reservedRequestId: request.id },
+      data: { reservedRequestId: null, reservedAt: null, version: { increment: 1 } },
+    });
+    if (released.count === 0) throw new DomainError('CSSD_INVALID_STATE', `Permintaan ${request.code} tidak punya paket reservasi.`);
+    const bumped = await tx.unitRequest.updateMany({
+      where: { id: request.id, version: input.expectedVersion },
+      data: { version: { increment: 1 } },
+    });
+    if (bumped.count !== 1) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+    await audit(tx, actor, 'Reservasi dilepas', 'REQUEST', request.code, [], `${released.count} paket kembali tersedia.`);
+    return released.count;
+  });
 }
 
 export async function movePackages(actor: Actor, input: { locationId: string; packageCodes: string[] }) {
@@ -1091,7 +1167,14 @@ export async function pullExpired(actor: Actor) {
     if (expired.length === 0) throw new DomainError('CSSD_INVALID_STATE', 'Tidak ada paket kedaluwarsa di rak.');
     await tx.package.updateMany({
       where: { id: { in: expired.map((item) => item.id) } },
-      data: { position: 'RETURNED', qualityStatus: 'REJECTED', locationId: null, version: { increment: 1 } },
+      data: {
+        position: 'RETURNED',
+        qualityStatus: 'REJECTED',
+        locationId: null,
+        reservedRequestId: null,
+        reservedAt: null,
+        version: { increment: 1 },
+      },
     });
     await audit(
       tx,
@@ -1132,6 +1215,12 @@ export async function dispatchPackages(
       const wrongSet = packages.filter((item) => item.setTemplateId !== request.setTemplateId);
       if (wrongSet.length > 0)
         throw new DomainError('CSSD_VALIDATION', `Paket ${wrongSet.map((item) => item.code).join(', ')} bukan jenis set yang diminta.`);
+      const unreserved = packages.filter((item) => item.reservedRequestId !== request.id);
+      if (unreserved.length > 0)
+        throw new DomainError(
+          'CSSD_VALIDATION',
+          `Reservasi dulu paket ${unreserved.map((item) => item.code).join(', ')} untuk ${request.code} sebelum dikirim.`,
+        );
       if (request.fulfilled + packages.length > request.quantity) {
         throw new DomainError('CSSD_VALIDATION', `Permintaan ${request.code} tinggal ${request.quantity - request.fulfilled} set.`);
       }
@@ -1140,8 +1229,19 @@ export async function dispatchPackages(
     // Satu pemenang: dua petugas yang mengirim paket sama, hanya UPDATE pertama yang cocok.
     // Syarat tersedia (dilepas, tidak diblokir, belum kedaluwarsa) diperiksa di dalam UPDATE.
     const claimed = await tx.package.updateMany({
-      where: { ...availableWhere(actor.facilityId), id: { in: packages.map((item) => item.id) } },
-      data: { position: 'DISPATCHED', destinationUnitId: unit.id, locationId: null, version: { increment: 1 } },
+      where: {
+        ...availableWhere(actor.facilityId),
+        ...(request ? { reservedRequestId: request.id } : {}),
+        id: { in: packages.map((item) => item.id) },
+      },
+      data: {
+        position: 'DISPATCHED',
+        destinationUnitId: unit.id,
+        locationId: null,
+        reservedRequestId: null,
+        reservedAt: null,
+        version: { increment: 1 },
+      },
     });
     if (claimed.count !== packages.length) {
       throw new DomainError(
@@ -1262,7 +1362,10 @@ export async function openRecall(actor: Actor, input: { loadCode: string; reason
       },
     });
     // Blok dan penahanan terjadi bersama pembuatan recall: tidak ada celah untuk mengirim paket terdampak.
-    await tx.package.updateMany({ where: { loadId: load.id }, data: { blocked: true, version: { increment: 1 } } });
+    await tx.package.updateMany({
+      where: { loadId: load.id },
+      data: { blocked: true, reservedRequestId: null, reservedAt: null, version: { increment: 1 } },
+    });
     if (load.processStatus === 'CYCLE_COMPLETED' && (load.qualityStatus === 'PENDING' || load.qualityStatus === 'RELEASED')) {
       await tx.package.updateMany({ where: { loadId: load.id }, data: { qualityStatus: 'HOLD' } });
       await saveLoad(tx, load, { qualityStatus: 'HOLD' });
