@@ -25,9 +25,11 @@ import {
   acknowledgePackage,
   cancelLoad,
   cancelRequest,
+  closeManifestLine,
   closeRecall,
   completeCycle,
   createLoad,
+  createReturnManifest,
   createPackage,
   createRequest,
   createTray,
@@ -37,6 +39,7 @@ import {
   openRecall,
   pullExpired,
   receiveTray,
+  receiveManifestLine,
   recordCleaning,
   recordEvidence,
   recordInspection,
@@ -315,6 +318,47 @@ export const receiveTrayAction: Action = async (_previous, form) =>
       backdateReason: text(form, 'backdateReason'),
     });
     return `Tray ${trayCode} diterima sebagai kasus ${created.code}.`;
+  });
+
+// ---------- Manifest retur dari unit ----------
+
+export const createManifestAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const trayCodes = form
+      .getAll('trayCode')
+      .map((value) => normalizeScanCode(String(value)))
+      .filter(Boolean) as string[];
+    const created = await createReturnManifest(actor, {
+      lines: trayCodes.map((trayCode) => ({ trayCode, declaredCount: int(form, `declared-${trayCode}`) })),
+      note: text(form, 'note'),
+    });
+    return `Manifest ${created.code} dibuat berisi ${trayCodes.length} tray. CSSD menerima tray per baris.`;
+  });
+
+export const receiveManifestAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const manifestCode = text(form, 'manifestCode');
+    const trayCode = normalizeScanCode(text(form, 'trayCode'));
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pilih tray yang diterima.');
+    const created = await receiveManifestLine(actor, {
+      manifestCode,
+      trayCode,
+      actualCount: int(form, 'actualCount'),
+      conditionNote: text(form, 'conditionNote'),
+      occurredAt: occurredAt(form, actor),
+      backdateReason: text(form, 'backdateReason'),
+      expectedVersion: int(form, 'version'),
+    });
+    return `Tray ${trayCode} diterima sebagai kasus ${created.code}.`;
+  });
+
+export const closeManifestAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const manifestCode = text(form, 'manifestCode');
+    const trayCode = normalizeScanCode(text(form, 'trayCode'));
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pilih tray yang tidak tiba.');
+    await closeManifestLine(actor, { manifestCode, trayCode, note: text(form, 'note'), expectedVersion: int(form, 'version') });
+    return `Tray ${trayCode} ditutup sebagai tidak tiba di manifest ${manifestCode}.`;
   });
 
 export const cleaningAction: Action = async (_previous, form) =>

@@ -11,6 +11,7 @@ import {
   PathIcon,
   SealCheckIcon,
   TrayIcon,
+  TrayArrowUpIcon,
   TruckIcon,
   type Icon,
 } from '@phosphor-icons/react';
@@ -18,11 +19,28 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 export type NavKey =
-  'queue' | 'requests' | 'receiving' | 'batches' | 'stock' | 'distributions' | 'trace' | 'recalls' | 'reports' | 'audit' | 'admin';
+  | 'queue'
+  | 'requests'
+  | 'manifests'
+  | 'receiving'
+  | 'batches'
+  | 'stock'
+  | 'distributions'
+  | 'trace'
+  | 'recalls'
+  | 'reports'
+  | 'audit'
+  | 'admin';
 
 const ITEMS: Record<NavKey, { label: string; href: string; icon: Icon; match: (path: string) => boolean }> = {
   queue: { label: 'Antrean Kerja', href: '/cssd', icon: ListChecksIcon, match: (path) => path === '/cssd' },
   requests: { label: 'Permintaan', href: '/cssd/requests', icon: ClipboardTextIcon, match: (path) => path.startsWith('/cssd/requests') },
+  manifests: {
+    label: 'Manifest Retur',
+    href: '/cssd/manifests',
+    icon: TrayArrowUpIcon,
+    match: (path) => path.startsWith('/cssd/manifests'),
+  },
   receiving: {
     label: 'Penerimaan',
     href: '/cssd/receiving',

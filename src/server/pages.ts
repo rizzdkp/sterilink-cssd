@@ -166,6 +166,70 @@ export async function getRecalls(actor: Actor) {
   });
 }
 
+// ---------- Manifest retur dari unit ----------
+
+/** Manifest satu unit, untuk petugas unit melihat status tiap barisnya. */
+export async function getUnitManifests(actor: Actor) {
+  const facilityId = actor.facilityId;
+  const [manifests, trays] = await Promise.all([
+    prisma.returnManifest.findMany({
+      where: { facilityId, ...(actor.unitId ? { originUnitId: actor.unitId } : {}) },
+      include: { lines: { include: { tray: { include: { setTemplate: true } } } }, originUnit: true },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    }),
+    // Calon tray unit ini: tray miliknya atau paket terakhirnya diterima unit ini.
+    // Validasi posisi sebenarnya tetap di createReturnManifest.
+    prisma.tray.findMany({
+      where: {
+        facilityId,
+        active: true,
+        ...(actor.unitId
+          ? {
+              OR: [
+                { homeUnitId: actor.unitId },
+                { packages: { some: { destinationUnitId: actor.unitId, position: { in: ['RECEIVED', 'USED'] } } } },
+              ],
+            }
+          : {}),
+        manifestLines: { none: { outcome: 'PENDING', manifest: { status: 'OPEN' } } },
+        // Tray yang masih berupa paket belum diterima unit atau masih diproses tidak ditawarkan;
+        // createReturnManifest tetap menolak bila lolos dari saringan ini.
+        packages: { none: { qualityStatus: { not: 'REJECTED' }, position: { in: ['CSSD', 'AVAILABLE', 'DISPATCHED'] } } },
+        cases: { none: { status: { not: 'PACKAGED' } } },
+      },
+      include: { setTemplate: true },
+      orderBy: { code: 'asc' },
+      take: 200,
+    }),
+  ]);
+  return { manifests, trays };
+}
+
+/** Manifest terbuka untuk penerimaan, beserta baris dan isi resep tray-nya. */
+export async function getOpenManifests(actor: Actor) {
+  const manifests = await prisma.returnManifest.findMany({
+    where: { facilityId: actor.facilityId, status: 'OPEN' },
+    include: {
+      originUnit: true,
+      lines: {
+        include: {
+          tray: {
+            include: {
+              setTemplate: {
+                include: { recipes: { orderBy: { version: 'desc' }, take: 1, include: { components: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 20,
+  });
+  return manifests;
+}
+
 export async function getRecall(actor: Actor, code: string) {
   return prisma.recall.findUnique({
     where: { facilityId_code: { facilityId: actor.facilityId, code } },

@@ -8,6 +8,7 @@ function navFor(actor: Actor | null): NavKey[] {
   const keys: NavKey[] = [];
   if (can(actor, 'queue:read')) keys.push('queue');
   if (can(actor, 'request:read')) keys.push('requests');
+  if (can(actor, 'manifest:create')) keys.push('manifests');
   if (can(actor, 'case:receive') || can(actor, 'case:inspect') || can(actor, 'stock:read')) keys.push('receiving');
   if (can(actor, 'batch:read')) keys.push('batches');
   if (can(actor, 'stock:read')) keys.push('stock');

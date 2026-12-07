@@ -96,7 +96,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | v1.0 | Cakupan | Dipenuhi oleh | Sisa pekerjaan |
 | --- | --- | --- | --- |
 | CSSD-01 Master | Lokasi, set, komponen, mesin, kebijakan | P-04, P-05 | Selesai; isi set diversikan (versi resep), kasus dan inspeksi merujuk versi yang berlaku saat tray diterima |
-| CSSD-02 Permintaan, manifest | Permintaan, penerimaan, selisih | P-06, P-07 | Manifest retur multi-tray: aturan domain dan tes selesai (#13); layar unit dan penerimaan untuk manifest belum |
+| CSSD-02 Permintaan, manifest | Permintaan, penerimaan, selisih | P-06, P-07 | Selesai; manifest retur multi-tray punya layar unit dan penerimaan (#21) |
 | CSSD-03 Dekontaminasi, rework | Percobaan tertaut, gagal tetap terlihat | P-07, P-08 | Selesai |
 | CSSD-04 Checklist, label | Isi aktual per komponen, label unik, cetak ulang | P-08, P-09 | Selesai |
 | CSSD-05 Siklus dan bukti | Sumber, aktor, waktu, lingkup | P-10, P-18 | Lampiran berkas bukti (cetakan mesin, foto BI) |
@@ -153,7 +153,7 @@ Dikerjakan lima orang lewat GitHub dengan aturan di `CONTRIBUTING.md`. Ringkasny
 Urutan yang disarankan setelah v2.0:
 
 1. Lampiran bukti siklus (cetakan mesin, foto BI) dengan checksum.
-2. Reservasi paket untuk permintaan sebelum dikirim, dan manifest retur multi-tray.
+2. Reservasi paket untuk permintaan sebelum dikirim.
 3. Migrasi ke PostgreSQL bila lebih dari satu server atau volume besar: ganti `provider` di `prisma/schema.prisma` dan adapter di `src/server/db.ts`, buat migrasi baru, jalankan ulang seluruh tes.
 4. SSO/IdP rumah sakit sebagai metode masuk tambahan di Better Auth.
 5. Adapter printer label dan impor data mesin, setelah ada spesifikasi vendor.
