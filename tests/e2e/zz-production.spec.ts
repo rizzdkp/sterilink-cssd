@@ -173,6 +173,48 @@ test('dasbor tren bulanan menampilkan grafik, alternatif tabel dengan penyebut, 
   expect(forbidden.status()).toBe(403);
 });
 
+test('peringatan segera kedaluwarsa: tanpa ambang menyebut Master, lalu diatur di Master, terlihat di dasbor supervisor dan Stok', async ({
+  page,
+  context,
+}) => {
+  // Tanpa ambang di Master: layar menyebut apa yang harus diisi, tidak menebak angka.
+  await loginAs(context, 'SUPERVISOR');
+  await page.goto('/cssd/reports');
+  const reportWarning = page.getByRole('region', { name: 'Peringatan kedaluwarsa stok' });
+  await expect(reportWarning).toContainText('Atur ambang peringatan kedaluwarsa di Master');
+
+  await loginAs(context, 'WAREHOUSE');
+  await page.goto('/cssd/stock');
+  await expectAccessible(page);
+  await expect(page.getByText('Atur ambang peringatan kedaluwarsa di Master')).toBeVisible();
+
+  // Admin mengatur ambang 30 hari di Master dan perubahan tercatat di audit.
+  await loginAs(context, 'ADMIN');
+  await page.goto('/cssd/admin');
+  await expectAccessible(page);
+  const facilityForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Simpan fasilitas' }) });
+  await facilityForm.getByLabel('Ambang peringatan kedaluwarsa (hari)').fill('30');
+  await facilityForm.getByRole('button', { name: 'Simpan fasilitas' }).click();
+  await expectSaved(page, 'Data fasilitas disimpan.');
+
+  await page.goto('/cssd/audit?code=LATIHAN');
+  await expect(page.getByRole('region', { name: /kejadian/ }).last()).toContainText('ambang peringatan kedaluwarsa 30 hari');
+
+  // Dasbor supervisor menampilkan jumlah paket segera kedaluwarsa dan tertaut ke daftar di Stok.
+  await loginAs(context, 'SUPERVISOR');
+  await page.goto('/cssd/reports');
+  await expectAccessible(page);
+  const warningCard = page.getByRole('region', { name: 'Peringatan kedaluwarsa stok' });
+  await expect(warningCard).toContainText(/[1-9]\d* paket/);
+  await expect(warningCard).toContainText('Perlu dipakai duluan');
+  await warningCard.getByRole('link', { name: /Lihat daftar segera kedaluwarsa di Stok/ }).click();
+
+  await expect(page).toHaveURL(/\/cssd\/stock\?filter=expiring$/);
+  await expectAccessible(page);
+  await expect(page.getByRole('link', { name: /Segera kedaluwarsa/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('region', { name: /Tersedia untuk distribusi/ }).last()).toContainText(/Kedaluwarsa dalam \d+ hari/);
+});
+
 test('auditor membaca audit tetapi tidak bisa membuka Master', async ({ page, context }) => {
   await loginAs(context, 'AUDITOR');
   await page.goto('/cssd/audit');
