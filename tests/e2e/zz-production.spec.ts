@@ -153,7 +153,7 @@ test('laporan ketepatan waktu permintaan menampilkan definisi, rincian per unit 
   await expect(unitTable).toContainText(/\d+ dari \d+/);
 
   const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Unduh ketepatan waktu permintaan (CSV)' }).click();
+  await page.getByRole('link', { name: 'Unduh ketepatan waktu (CSV)' }).click();
   expect((await download).suggestedFilename()).toMatch(/^cssd-timeliness-.*\.csv$/);
 
   await page.goto('/cssd/audit?code=timeliness');
