@@ -1032,6 +1032,7 @@ a.pagination__step:hover {
 }
 
 .card {
+  min-width: 0;
   padding: 18px;
   border: 1px solid var(--stroke);
   border-radius: var(--radius-lg);

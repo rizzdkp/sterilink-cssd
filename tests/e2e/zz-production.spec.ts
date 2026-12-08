@@ -102,24 +102,123 @@ test('admin menambah set dengan komponen, mendaftarkan tray, dan mengatur kebija
   await expectSaved(page, 'Kebijakan bukti disimpan.');
 });
 
-test('admin tidak bisa melepas batch; mesin tidak layak tidak bisa layak lagi tanpa catatan pemeliharaan', async ({ page, context }) => {
+test('admin tidak bisa melepas batch; mesin tidak layak kembali layak setelah pemeliharaan dan kualifikasi lulus', async ({
+  page,
+  context,
+}) => {
   await loginAs(context, 'ADMIN');
   await page.goto('/cssd/batches/BT-0016');
   await expect(page.getByRole('button', { name: 'Setujui pelepasan' })).toHaveCount(0);
   await page.goto('/cssd/admin/locations');
   await expectAccessible(page);
+
   const row = page.locator('.handover__line').filter({ hasText: 'UAP-02' });
   await row.getByLabel('Alasan').fill('Kalibrasi tertunda');
   await row.getByRole('button', { name: 'Tandai tidak layak' }).click();
   await expectSaved(page, 'Mesin ditandai tidak layak pakai.');
   await expect(page.getByRole('link', { name: '1 mesin tidak layak pakai' })).toBeVisible();
-  const again = page.locator('.handover__line').filter({ hasText: 'UAP-02' });
-  await again.getByLabel('Alasan').fill('Kalibrasi selesai');
-  await again.getByRole('button', { name: 'Tandai layak pakai' }).click();
-  // Issue #36: kembali layak pakai butuh catatan pemeliharaan dan kualifikasi ulang yang lulus.
-  // Layar untuk mencatatnya menyusul, jadi di sini penolakannya yang diperiksa.
+
+  // Aktivasi ulang tanpa catatan pemeliharaan tetap ditolak server.
+  const outRow = page.locator('.handover__line').filter({ hasText: 'UAP-02' });
+  await outRow.getByLabel('Alasan').fill('Kalibrasi selesai');
+  await outRow.getByRole('button', { name: 'Tandai layak pakai' }).click();
   await expect(rejection(page)).toContainText('belum punya catatan pemeliharaan dan kualifikasi ulang');
   await expect(page.getByRole('link', { name: '1 mesin tidak layak pakai' })).toBeVisible();
+
+  // Jumlah siklus kualifikasi tidak punya nilai bawaan; diisi petugas sesuai SOP RS.
+  await expect(outRow.getByLabel('Jumlah siklus kualifikasi')).toHaveValue('');
+  await outRow.getByLabel('Pekerjaan pemeliharaan').fill('Ganti gasket pintu');
+  await outRow.getByLabel('Jumlah siklus kualifikasi').fill('2');
+  await outRow.getByLabel('Hasil kualifikasi ulang').selectOption('FAIL');
+  await outRow.getByLabel('Catatan pemeliharaan (opsional)').fill('Siklus kedua gagal uji kebocoran');
+  await outRow.getByRole('button', { name: 'Catat pemeliharaan' }).click();
+  await expectSaved(page, 'kualifikasi ulang gagal');
+
+  await outRow.getByLabel('Alasan').fill('Coba aktifkan setelah gagal');
+  await outRow.getByRole('button', { name: 'Tandai layak pakai' }).click();
+  await expect(rejection(page)).toContainText('Kualifikasi ulang terakhir mesin UAP-02 gagal');
+
+  await outRow.getByLabel('Pekerjaan pemeliharaan').fill('Kalibrasi sensor dan uji kebocoran');
+  await outRow.getByLabel('Jumlah siklus kualifikasi').fill('3');
+  await outRow.getByLabel('Hasil kualifikasi ulang').selectOption('PASS');
+  await outRow.getByRole('button', { name: 'Catat pemeliharaan' }).click();
+  await expectSaved(page, 'bisa ditandai layak pakai');
+
+  await outRow.getByLabel('Alasan').fill('Kalibrasi dan kualifikasi ulang selesai');
+  await outRow.getByRole('button', { name: 'Tandai layak pakai' }).click();
+  await expectSaved(page, 'Mesin ditandai layak pakai.');
+  await expect(page.getByRole('link', { name: '1 mesin tidak layak pakai' })).toHaveCount(0);
+
+  const history = page.getByRole('region', { name: 'Riwayat pemeliharaan' });
+  await expect(history).toContainText('UAP-02');
+  await expect(history).toContainText('3 siklus');
+  await expect(history).toContainText('Lulus');
+  await expect(history).toContainText('Gagal');
+  await expectAccessible(page);
+});
+
+test('admin menandai mesin uap wajib uji Bowie-Dick, operator mencatat uji gagal lalu lulus, dan admin melepas penanda', async ({
+  page,
+  context,
+}) => {
+  await loginAs(context, 'ADMIN');
+  await page.goto('/cssd/admin/locations');
+
+  const uapRow = page.locator('.admin-row').filter({ has: page.getByRole('button', { name: 'Simpan UAP-02' }) });
+  await uapRow.getByLabel('Wajib uji Bowie-Dick harian').check();
+  await uapRow.getByRole('button', { name: 'Simpan UAP-02' }).click();
+  await expectSaved(page, 'Mesin UAP-02 disimpan.');
+
+  // Mesin suhu rendah tidak menampilkan penanda Bowie-Dick.
+  const lowTempRow = page.locator('.admin-row').filter({ has: page.getByRole('button', { name: 'Simpan SR-01' }) });
+  await expect(lowTempRow.getByLabel('Wajib uji Bowie-Dick harian')).toHaveCount(0);
+
+  await loginAs(context, 'MACHINE');
+  await page.goto('/cssd/batches');
+  await expectAccessible(page);
+
+  const bowieRegion = page.getByRole('region', { name: 'Uji Bowie-Dick harian' });
+  const bdRow = bowieRegion.locator('.handover__line').filter({ hasText: 'UAP-02' });
+  await expect(bdRow).toContainText('Belum diuji hari ini');
+
+  // Uji gagal tanpa catatan ditolak server.
+  await bdRow.getByRole('button', { name: 'Catat gagal' }).click();
+  await expect(rejection(page)).toContainText('catatan');
+
+  await bdRow.getByLabel('Catatan uji (wajib bila gagal)').fill('Pola indikator tidak seragam');
+  await bdRow.getByRole('button', { name: 'Catat gagal' }).click();
+  await expectSaved(page, 'Uji Bowie-Dick gagal dicatat');
+  await expect(bdRow).toContainText('Gagal hari ini');
+
+  await bdRow.getByLabel('Catatan uji (wajib bila gagal)').fill('Uji ulang seragam');
+  await bdRow.getByRole('button', { name: 'Catat lulus' }).click();
+  await expectSaved(page, 'Uji Bowie-Dick lulus dicatat');
+  await expect(bdRow).toContainText('Lulus hari ini');
+
+  const bdHistory = page.getByRole('region', { name: 'Riwayat uji Bowie-Dick' });
+  await expect(bdHistory).toContainText('UAP-02');
+  await expect(bdHistory).toContainText('Lulus');
+  await expect(bdHistory).toContainText('Gagal');
+  await expectAccessible(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/cssd/batches');
+  await expectNoHorizontalScroll(page);
+
+  await loginAs(context, 'ADMIN');
+  await page.goto('/cssd/admin/locations');
+  await expectNoHorizontalScroll(page);
+  const uapRowAgain = page.locator('.admin-row').filter({ has: page.getByRole('button', { name: 'Simpan UAP-02' }) });
+  await uapRowAgain.getByLabel('Wajib uji Bowie-Dick harian').uncheck();
+  await uapRowAgain.getByRole('button', { name: 'Simpan UAP-02' }).click();
+  await expectSaved(page, 'Mesin UAP-02 disimpan.');
+  await page.reload();
+  await expect(
+    page
+      .locator('.admin-row')
+      .filter({ has: page.getByRole('button', { name: 'Simpan UAP-02' }) })
+      .getByLabel('Wajib uji Bowie-Dick harian'),
+  ).not.toBeChecked();
 });
 
 test('reviewer menahan batch dengan alasan lalu mencabut penahanan', async ({ page, context }) => {
