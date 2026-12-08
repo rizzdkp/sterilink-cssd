@@ -3,6 +3,19 @@
 import { expect, test } from '@playwright/test';
 import { codeFrom, expectAccessible, expectNoHorizontalScroll, expectSaved, loginAs, rejection } from './helpers';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function jakartaIsoDate(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test('tanpa sesi semua halaman CSSD diarahkan ke login, lalu kembali ke tujuan', async ({ page }) => {
@@ -140,7 +153,14 @@ test('laporan ketepatan waktu permintaan menampilkan definisi, rincian per unit 
   context,
 }) => {
   await loginAs(context, 'SUPERVISOR');
-  await page.goto('/cssd/reports');
+  // Permintaan pada workflow.spec.ts memakai neededBy bawaan = sekarang + 2 jam,
+  // sehingga pukul 22.00-24.00 WIB jatuh besok; periode eksplisit mencakup besok di Asia/Jakarta.
+  const now = new Date();
+  const from = jakartaIsoDate(new Date(now.getTime() - 29 * DAY_MS));
+  const to = jakartaIsoDate(new Date(now.getTime() + DAY_MS));
+  const periodQuery = `from=${from}&to=${to}`;
+
+  await page.goto(`/cssd/reports?${periodQuery}`);
   await expectAccessible(page);
 
   const timelinessRegion = page.getByRole('region', { name: 'Ketepatan waktu permintaan unit' });
@@ -152,15 +172,17 @@ test('laporan ketepatan waktu permintaan menampilkan definisi, rincian per unit 
   await expect(unitTable).toContainText('OK');
   await expect(unitTable).toContainText(/\d+ dari \d+/);
 
+  const exportLink = page.getByRole('link', { name: 'Unduh ketepatan waktu (CSV)' });
+  await expect(exportLink).toHaveAttribute('href', `/api/v1/cssd/exports?kind=timeliness&${periodQuery}`);
   const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Unduh ketepatan waktu (CSV)' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^cssd-timeliness-.*\.csv$/);
+  await exportLink.click();
+  expect((await download).suggestedFilename()).toBe(`cssd-timeliness-${from}-${to}.csv`);
 
   await page.goto('/cssd/audit?code=timeliness');
   await expect(page.getByRole('region', { name: /kejadian/ }).last()).toContainText('Data diekspor');
 
   await loginAs(context, 'MACHINE');
-  const forbidden = await context.request.get('/api/v1/cssd/exports?kind=timeliness');
+  const forbidden = await context.request.get(`/api/v1/cssd/exports?kind=timeliness&${periodQuery}`);
   expect(forbidden.status()).toBe(403);
 });
 
