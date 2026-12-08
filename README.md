@@ -135,8 +135,8 @@ Isinya 12 batch contoh, set, mesin, rak, tray, dan satu akun per peran (`latihan
 | `pnpm dev`                        | Server pengembangan                                                                                                                                                                                        |
 | `pnpm check`                      | Format, lint, typecheck dan tes sekaligus (sama dengan CI)                                                                                                                                                 |
 | `pnpm typecheck`                  | Pemeriksaan tipe                                                                                                                                                                                           |
-| `pnpm test`                       | 94 tes unit dan integrasi pada SQLite nyata                                                                                                                                                                |
-| `pnpm build` lalu `pnpm test:e2e` | 33 tes Playwright terhadap build produksi: alur lengkap lintas peran, login, akun, master, laporan, audit, backup, pencatatan mundur, pindah rak, aksesibilitas axe WCAG 2.2 AA, reflow 1440/1280/1024/390 |
+| `pnpm test`                       | 109 tes unit dan integrasi pada SQLite nyata                                                                                                                                                               |
+| `pnpm build` lalu `pnpm test:e2e` | 35 tes Playwright terhadap build produksi: alur lengkap lintas peran, login, akun, master, laporan, audit, backup, pencatatan mundur, pindah rak, aksesibilitas axe WCAG 2.2 AA, reflow 1440/1280/1024/390 |
 
 ## Batas yang tetap membutuhkan rumah sakit
 
