@@ -10,6 +10,7 @@ import { POSITION, QUALITY } from '@/lib/labels';
 import { moveStockAction, pullExpiredAction } from '@/server/actions';
 import { can, getActor } from '@/server/identity';
 import { getStockData } from '@/server/pages';
+import { facilityDaysUntil } from '@/server/time';
 
 export const metadata: Metadata = { title: 'Stok Steril' };
 
@@ -17,13 +18,12 @@ type Row = Awaited<ReturnType<typeof getStockData>>['available'][number] & {
   reservedRequest?: { code: string; unit: { code: string } } | null;
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function PackageTable({
   rows,
   id,
   timeZone,
   now,
+  expiryWarningDays,
   showStatus,
   showReservation,
 }: {
@@ -32,9 +32,11 @@ function PackageTable({
   timeZone: string;
   // Waktu pengambilan data, agar sisa hari konsisten dengan filter kedaluwarsa.
   now: number;
+  expiryWarningDays: number | null;
   showStatus?: boolean;
   showReservation?: boolean;
 }) {
+  const nowDate = new Date(now);
   return (
     <div className="scroll-x" tabIndex={0} role="region" aria-labelledby={id}>
       <table className="plain-table">
@@ -52,7 +54,9 @@ function PackageTable({
         <tbody>
           {rows.map((item) => {
             const quality = QUALITY[item.qualityStatus];
-            const daysLeft = item.expiresAt ? Math.ceil((item.expiresAt.getTime() - now) / DAY_MS) : null;
+            const isExpired = item.expiresAt ? item.expiresAt.getTime() <= now : false;
+            const daysLeft = item.expiresAt && !isExpired ? facilityDaysUntil(item.expiresAt, nowDate, timeZone) : null;
+            const warnSoon = expiryWarningDays !== null && daysLeft !== null && daysLeft >= 0 && daysLeft <= expiryWarningDays;
             return (
               <tr key={item.id}>
                 <th scope="row" className="num">
@@ -66,13 +70,13 @@ function PackageTable({
                 </td>
                 <td className="num">
                   {item.expiresAt ? formatDate(item.expiresAt.toISOString(), timeZone) : '-'}
-                  {daysLeft !== null && daysLeft <= 7 && daysLeft > 0 ? (
+                  {warnSoon ? (
                     <>
                       {' '}
-                      <Tag label={`${daysLeft} hari lagi`} tone="wait" />
+                      <Tag label={daysLeft === 0 ? 'Kedaluwarsa hari ini' : `Kedaluwarsa dalam ${daysLeft} hari`} tone="wait" />
                     </>
                   ) : null}
-                  {daysLeft !== null && daysLeft <= 0 ? (
+                  {isExpired ? (
                     <>
                       {' '}
                       <Tag label="Kedaluwarsa" tone="hold" />
@@ -102,11 +106,17 @@ function PackageTable({
   );
 }
 
-export default async function StockPage() {
+export default async function StockPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   const actor = await getActor();
   if (!actor || !can(actor, 'stock:read')) return <NoAccess />;
-  const { available, reserved, expired, held, returned, locations, asOf } = await getStockData(actor);
+  const [{ available, expiringSoon, reserved, expired, held, returned, locations, expiryWarningDays, asOf }, params] = await Promise.all([
+    getStockData(actor),
+    searchParams,
+  ]);
   const canManage = can(actor, 'stock:manage');
+  const canMaster = can(actor, 'master:manage');
+  const onlyExpiring = params.filter === 'expiring';
+  const visibleAvailable = onlyExpiring && expiryWarningDays !== null ? expiringSoon : available;
 
   return (
     <>
@@ -121,7 +131,13 @@ export default async function StockPage() {
           <section className="card card--alert" aria-labelledby="kedaluwarsa-judul">
             <h2 id="kedaluwarsa-judul">Kedaluwarsa di rak ({expired.length})</h2>
             <p>Paket ini tidak bisa dikirim. Tarik dari rak lalu terima tray-nya sebagai kasus baru untuk diproses ulang.</p>
-            <PackageTable rows={expired} id="kedaluwarsa-judul" timeZone={actor.timeZone} now={asOf} />
+            <PackageTable
+              rows={expired}
+              id="kedaluwarsa-judul"
+              timeZone={actor.timeZone}
+              now={asOf}
+              expiryWarningDays={expiryWarningDays}
+            />
             {canManage ? (
               <ActionForm action={pullExpiredAction} className="button-row">
                 <SubmitButton variant="danger">Tarik {expired.length} paket kedaluwarsa</SubmitButton>
@@ -132,10 +148,63 @@ export default async function StockPage() {
 
         <section className="card" aria-labelledby="tersedia-judul">
           <h2 id="tersedia-judul">Tersedia untuk distribusi ({available.length})</h2>
-          {available.length === 0 ? (
+          {expiryWarningDays === null ? (
+            <p className="muted">
+              Ambang peringatan kedaluwarsa belum diisi.{' '}
+              {canMaster ? (
+                <Link href="/cssd/admin">Atur ambang peringatan kedaluwarsa di Master</Link>
+              ) : (
+                'Atur ambang peringatan kedaluwarsa di Master'
+              )}{' '}
+              agar paket yang segera kedaluwarsa ditandai.
+            </p>
+          ) : (
+            <>
+              <nav className="tabs" aria-label="Filter stok tersedia">
+                <ul>
+                  <li>
+                    <Link
+                      href="/cssd/stock"
+                      className={`tabs__link${!onlyExpiring ? ' tabs__link--active' : ''}`}
+                      aria-current={!onlyExpiring ? 'page' : undefined}
+                    >
+                      Semua tersedia <span className="tabs__count">{available.length}</span>
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/cssd/stock?filter=expiring"
+                      className={`tabs__link${onlyExpiring ? ' tabs__link--active' : ''}`}
+                      aria-current={onlyExpiring ? 'page' : undefined}
+                    >
+                      Segera kedaluwarsa <span className="tabs__count">{expiringSoon.length}</span>
+                    </Link>
+                  </li>
+                </ul>
+              </nav>
+              <p className="muted subhead">
+                Ambang peringatan: {expiryWarningDays} hari (zona {actor.timeZone}). Paket yang paling cepat kedaluwarsa tampil paling atas.
+              </p>
+            </>
+          )}
+          {onlyExpiring && expiryWarningDays === null ? (
+            <p className="button-row">
+              <Link className="button button--secondary" href="/cssd/stock">
+                Lihat semua stok tersedia
+              </Link>
+            </p>
+          ) : onlyExpiring && expiringSoon.length === 0 ? (
+            <p className="muted">Tidak ada paket tersedia yang kedaluwarsa dalam {expiryWarningDays} hari ke depan.</p>
+          ) : available.length === 0 ? (
             <p className="muted">Belum ada paket tersedia. Paket masuk stok setelah batch-nya dilepas di Batch & Mutu.</p>
           ) : (
-            <PackageTable rows={available} id="tersedia-judul" timeZone={actor.timeZone} now={asOf} />
+            <PackageTable
+              rows={visibleAvailable}
+              id="tersedia-judul"
+              timeZone={actor.timeZone}
+              now={asOf}
+              expiryWarningDays={expiryWarningDays}
+            />
           )}
         </section>
 
@@ -146,7 +215,14 @@ export default async function StockPage() {
               Paket ini disisihkan untuk satu permintaan dan tidak bisa diambil permintaan lain. Reservasi lepas bila permintaan dibatalkan
               atau dilepas di Distribusi.
             </p>
-            <PackageTable rows={reserved} id="reservasi-judul" timeZone={actor.timeZone} now={asOf} showReservation />
+            <PackageTable
+              rows={reserved}
+              id="reservasi-judul"
+              timeZone={actor.timeZone}
+              now={asOf}
+              expiryWarningDays={expiryWarningDays}
+              showReservation
+            />
           </section>
         ) : null}
 
@@ -195,7 +271,14 @@ export default async function StockPage() {
           {held.length === 0 ? (
             <p className="muted">Tidak ada paket yang ditahan atau diblokir recall.</p>
           ) : (
-            <PackageTable rows={held} id="tahan-judul" timeZone={actor.timeZone} now={asOf} showStatus />
+            <PackageTable
+              rows={held}
+              id="tahan-judul"
+              timeZone={actor.timeZone}
+              now={asOf}
+              expiryWarningDays={expiryWarningDays}
+              showStatus
+            />
           )}
         </section>
 
@@ -206,7 +289,14 @@ export default async function StockPage() {
               Tidak ada paket yang kembali. Paket retur tidak otomatis tersedia lagi; terima tray-nya sebagai kasus baru.
             </p>
           ) : (
-            <PackageTable rows={returned} id="kembali-judul" timeZone={actor.timeZone} now={asOf} showStatus />
+            <PackageTable
+              rows={returned}
+              id="kembali-judul"
+              timeZone={actor.timeZone}
+              now={asOf}
+              expiryWarningDays={expiryWarningDays}
+              showStatus
+            />
           )}
         </section>
       </div>

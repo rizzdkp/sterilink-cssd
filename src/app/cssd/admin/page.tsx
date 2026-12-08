@@ -66,6 +66,22 @@ export default async function AdminPage() {
                 <option value="Asia/Jayapura">WIT (Asia/Jayapura)</option>
               </select>
             </label>
+            <label className="field">
+              <span>Ambang peringatan kedaluwarsa (hari)</span>
+              <input
+                type="number"
+                name="expiryWarningDays"
+                min={1}
+                max={3650}
+                step={1}
+                placeholder="Belum diatur"
+                defaultValue={facility.expiryWarningDays ?? ''}
+              />
+            </label>
+            <p className="muted field--wide">
+              Paket tersedia yang akan kedaluwarsa dalam jumlah hari ini ditandai di Stok Steril dan dasbor supervisor. Kosongkan bila tidak
+              memakai peringatan; tidak ada angka bawaan di aplikasi.
+            </p>
             <div className="grid-form__submit">
               <SubmitButton>Simpan fasilitas</SubmitButton>
             </div>
