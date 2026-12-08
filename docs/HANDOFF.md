@@ -24,13 +24,18 @@ Langkah keempat: ambil issue, assign ke diri sendiri, lalu beri agen perintah di
 
 Setiap issue berisi kriteria selesai dan perintah siap salin untuk agen.
 
-| Anggota         | Area | Issue                                                                                     |
-| --------------- | ---- | ----------------------------------------------------------------------------------------- |
-| @palapip16      | C    | [#5 Reservasi paket untuk permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/5) |
-| belum di-assign | C    | [#21 Layar manifest retur](https://github.com/rizzdkp/sterilink-cssd/issues/21)           |
-| @fikriplg       | E    | [#7 Naskah UAT per peran untuk G5](https://github.com/rizzdkp/sterilink-cssd/issues/7)    |
+| Anggota      | Area | Issue                                                                                                       |
+| ------------ | ---- | ----------------------------------------------------------------------------------------------------------- |
+| @palapip16   | C    | [#21 Layar manifest retur (PR #26)](https://github.com/rizzdkp/sterilink-cssd/issues/21)                    |
+| @Naufal0306  | A    | [#30 Health check 503 saat backup basi](https://github.com/rizzdkp/sterilink-cssd/issues/30)                |
+| @Naufal0306  | A    | [#31 Rantai hash audit](https://github.com/rizzdkp/sterilink-cssd/issues/31)                                |
+| @ShareMen216 | D    | [#32 Peringatan paket segera kedaluwarsa](https://github.com/rizzdkp/sterilink-cssd/issues/32)              |
+| @ShareMen216 | D    | [#33 Recall terlihat dan dikonfirmasi unit](https://github.com/rizzdkp/sterilink-cssd/issues/33)            |
+| @ShareMen216 | D    | [#34 Laporan ketepatan waktu permintaan](https://github.com/rizzdkp/sterilink-cssd/issues/34)               |
+| @fikriplg    | E    | [#35 Uji migrasi di database berisi](https://github.com/rizzdkp/sterilink-cssd/issues/35)                   |
+| @androoo30   | B    | [#36 Uji Bowie-Dick harian dan log pemeliharaan mesin](https://github.com/rizzdkp/sterilink-cssd/issues/36) |
 
-Sudah selesai dan tertutup: #4 lewat PR #12, #6 lewat PR #11, #8 lewat PR #10, #13 lewat PR #17.
+Sudah selesai dan tertutup: #4 lewat PR #12, #5 lewat PR #25, #6 lewat PR #11, #7 lewat PR #20, #8 lewat PR #10, #13 lewat PR #17, #22 lewat PR #24.
 
 Tugas berikutnya diambil dari "Backlog siap diambil" di bawah: buat issue dulu, beri label area, lalu assign.
 
@@ -110,14 +115,14 @@ Pagar yang sama tetap menjaga semua improvisasi: CI (tes, E2E, axe, audit), revi
 
 Diturunkan dari PRD bagian 6 dan 10. Buat issue per butir sebelum dikerjakan.
 
-| Butir                                                          | Area     | Catatan                                                                                  |
-| -------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------- |
-| Lampiran bukti siklus (cetakan mesin, foto BI) dengan checksum | B lalu C | Skema dan penyimpanan berkas dulu; batas ukuran dan tipe berkas di server                |
-| Notifikasi recall otomatis ke unit                             | D        | Kanal notifikasi diputuskan RS; mulai dari notifikasi di aplikasi                        |
-| Observabilitas (metrik, alarm) dan uji restore terjadwal       | A        | Verifikasi integritas backup sudah lewat #10; uji restore nyata tetap tugas TI RS (P-17) |
-| SSO/IdP rumah sakit                                            | A        | Menunggu keputusan dan data IdP dari RS                                                  |
-| Migrasi PostgreSQL                                             | B        | Hanya bila RS memakai lebih dari satu server atau volume besar                           |
-| Adapter printer label, impor mesin, RME/SATUSEHAT              | A, B     | Terblokir: menunggu spesifikasi vendor dan kontrak                                       |
+| Butir                                                          | Area     | Catatan                                                                                                                    |
+| -------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Lampiran bukti siklus (cetakan mesin, foto BI) dengan checksum | B lalu C | Skema dan penyimpanan berkas dulu; batas ukuran dan tipe berkas di server                                                  |
+| Notifikasi recall ke unit di luar aplikasi (WA, SMS, email)    | D        | Notifikasi di aplikasi sudah jadi issue #33; kanal luar menunggu keputusan RS                                              |
+| Observabilitas (metrik, alarm) dan uji restore terjadwal       | A        | Alarm backup basi lewat health check di #30; integritas backup sudah lewat #10; uji restore nyata tetap tugas TI RS (P-17) |
+| SSO/IdP rumah sakit                                            | A        | Menunggu keputusan dan data IdP dari RS                                                                                    |
+| Migrasi PostgreSQL                                             | B        | Hanya bila RS memakai lebih dari satu server atau volume besar                                                             |
+| Adapter printer label, impor mesin, RME/SATUSEHAT              | A, B     | Terblokir: menunggu spesifikasi vendor dan kontrak                                                                         |
 
 Pekerjaan non-kode yang tetap milik manusia: uji beban sebelum go-live, uji pembaca layar manual, UAT per peran, dan seluruh gerbang G1–G5.
 
