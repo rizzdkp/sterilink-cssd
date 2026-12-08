@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { writeAuditEvent } from './audit';
 import { prisma } from './db';
 import type { Actor } from './identity';
 import { DomainError, requireCapability } from './workflow';
@@ -171,8 +172,8 @@ export async function ensureDailyBackup(): Promise<BackupFile | null> {
 export async function manualBackup(actor: Actor): Promise<BackupFile> {
   requireCapability(actor, 'backup:manage');
   const file = await createBackup('manual');
-  await prisma.auditEvent.create({
-    data: {
+  await prisma.$transaction((tx) =>
+    writeAuditEvent(tx, {
       facilityId: actor.facilityId,
       actorId: actor.id,
       actorName: actor.name,
@@ -182,8 +183,8 @@ export async function manualBackup(actor: Actor): Promise<BackupFile> {
       entityCode: file.name,
       related: ` ${file.name} `,
       detail: `${Math.round(file.size / 1024)} KB (${file.verificationStatus === 'verified' ? 'terverifikasi' : 'gagal verifikasi'}).`,
-    },
-  });
+    }),
+  );
   return file;
 }
 

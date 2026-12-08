@@ -8,6 +8,8 @@ interface AuditRow {
   action: string;
   entityCode: string;
   detail: string | null;
+  seq?: number | null;
+  hash?: string | null;
 }
 
 /** Jejak audit sebagai tabel, sehingga terbaca keyboard dan pembaca layar. */
@@ -16,11 +18,13 @@ export function AuditTrail({
   timeZone,
   labelledBy,
   showActor = true,
+  showChain = false,
 }: {
   events: AuditRow[];
   timeZone: string;
   labelledBy: string;
   showActor?: boolean;
+  showChain?: boolean;
 }) {
   if (events.length === 0) return <p className="muted">Belum ada kejadian tercatat untuk pilihan ini.</p>;
   return (
@@ -33,6 +37,7 @@ export function AuditTrail({
             <th scope="col">Kode</th>
             {showActor ? <th scope="col">Pelaku</th> : null}
             <th scope="col">Keterangan</th>
+            {showChain ? <th scope="col">Rantai</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -50,6 +55,9 @@ export function AuditTrail({
                 </td>
               ) : null}
               <td>{event.detail ?? ''}</td>
+              {showChain ? (
+                <td className="num nowrap">{event.hash ? `#${event.seq ?? '-'}` : <span className="muted">sebelum rantai</span>}</td>
+              ) : null}
             </tr>
           ))}
         </tbody>

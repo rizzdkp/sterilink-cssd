@@ -1,5 +1,6 @@
 // Laporan operasional (PRD P-15) dan ekspor CSV (P-15, P-16). Setiap angka
 // disajikan dengan pembilang dan penyebutnya, dalam periode zona fasilitas.
+import { writeAuditEvent } from './audit';
 import { prisma } from './db';
 import type { Actor } from './identity';
 import { facilityDayStart, toFacilityLocal } from './time';
@@ -648,8 +649,8 @@ export async function buildExport(
   }
 
   // Ekspor data keluar dari aplikasi: dicatat siapa, apa, periode dan jumlah baris.
-  await prisma.auditEvent.create({
-    data: {
+  await prisma.$transaction((tx) =>
+    writeAuditEvent(tx, {
       facilityId,
       actorId: actor.id,
       actorName: actor.name,
@@ -659,8 +660,8 @@ export async function buildExport(
       entityCode: kind,
       related: ` ${kind} `,
       detail: `Periode ${period.from} sampai ${period.to}${filter.code ? `, kode ${filter.code}` : ''}, ${rows.length} baris.`,
-    },
-  });
+    }),
+  );
   return { filename: `cssd-${kind}-${period.from}-${period.to}.csv`, csv: toCsv(header, rows), rows: rows.length };
 }
 

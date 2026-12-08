@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
+import { writeAuditEvent } from '../src/server/audit';
 import { prisma } from '../src/server/db';
 import { ROLES, type RoleKey } from '../src/server/identity';
 import { projectQueueStatus } from '../src/server/queue/status';
@@ -284,18 +285,16 @@ async function main() {
         await db.account.create({ data: { id: randomUUID(), userId: id, accountId: id, providerId: 'credential', password: hash } });
       }
 
-      await db.auditEvent.create({
-        data: {
-          facilityId,
-          actorId: SEED_ACTOR,
-          actorName: 'Pemuat data latihan',
-          actorRole: 'Sistem',
-          action: 'Data latihan dimuat',
-          entityType: 'FACILITY',
-          entityCode: 'LATIHAN',
-          related: ' LATIHAN ',
-          detail: `${fixture.items.length} batch dan ${TRAINING_USERS.length} akun latihan. Bukan kejadian nyata.`,
-        },
+      await writeAuditEvent(db, {
+        facilityId,
+        actorId: SEED_ACTOR,
+        actorName: 'Pemuat data latihan',
+        actorRole: 'Sistem',
+        action: 'Data latihan dimuat',
+        entityType: 'FACILITY',
+        entityCode: 'LATIHAN',
+        related: ' LATIHAN ',
+        detail: `${fixture.items.length} batch dan ${TRAINING_USERS.length} akun latihan. Bukan kejadian nyata.`,
       });
 
       return trayNumber;
