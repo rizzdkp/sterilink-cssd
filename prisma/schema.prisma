@@ -229,11 +229,13 @@ model RateLimit {
 // ---------- Fasilitas dan master ----------
 
 model Facility {
-  id           String             @id @default(uuid())
-  code         String             @unique
-  name         String
-  timeZone     String
-  createdAt    DateTime           @default(now())
+  id                String             @id @default(uuid())
+  code              String             @unique
+  name              String
+  timeZone          String
+  // Ambang peringatan paket segera kedaluwarsa (hari), diisi RS di Master; null bila belum diatur.
+  expiryWarningDays Int?
+  createdAt         DateTime           @default(now())
   units        Unit[]
   setTemplates SetTemplate[]
   loads        Load[]

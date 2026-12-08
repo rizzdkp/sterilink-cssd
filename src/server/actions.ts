@@ -237,7 +237,9 @@ export const resetPasswordAction: Action = async (_previous, form) =>
 
 export const saveFacilityAction: Action = async (_previous, form) =>
   run(async (actor) => {
-    await saveFacility(actor, { name: text(form, 'name'), timeZone: text(form, 'timeZone') });
+    const rawWarning = text(form, 'expiryWarningDays');
+    const expiryWarningDays = rawWarning === '' ? null : int(form, 'expiryWarningDays');
+    await saveFacility(actor, { name: text(form, 'name'), timeZone: text(form, 'timeZone'), expiryWarningDays });
     return 'Data fasilitas disimpan.';
   });
 

@@ -22,7 +22,25 @@ export function toFacilityLocal(date: Date, timeZone: string): string {
   return new Date(date.getTime() + offset * 3_600_000).toISOString().slice(0, 16);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Awal hari (00.00) di zona fasilitas, dalam UTC. Dipakai filter periode laporan. */
 export function facilityDayStart(isoDate: string, timeZone: string): Date {
   return fromFacilityLocal(`${isoDate}T00:00`, timeZone);
+}
+
+/** Selisih hari kalender dari `now` ke `target` dalam zona waktu fasilitas. */
+export function facilityDaysUntil(target: Date, now: Date, timeZone: string): number {
+  const todayStart = facilityDayStart(toFacilityLocal(now, timeZone).slice(0, 10), timeZone);
+  const targetStart = facilityDayStart(toFacilityLocal(target, timeZone).slice(0, 10), timeZone);
+  return Math.round((targetStart.getTime() - todayStart.getTime()) / DAY_MS);
+}
+
+/**
+ * Batas atas eksklusif (UTC) untuk "dalam N hari ke depan" di zona fasilitas:
+ * pukul 00.00 pada hari kalender (hari ini + N + 1) zona fasilitas.
+ */
+export function facilityDaysCutoff(now: Date, days: number, timeZone: string): Date {
+  const todayStart = facilityDayStart(toFacilityLocal(now, timeZone).slice(0, 10), timeZone);
+  return new Date(todayStart.getTime() + (days + 1) * DAY_MS);
 }
