@@ -1,8 +1,9 @@
 // Query baca untuk halaman alur kerja. Semuanya dibatasi fasilitas pelaku.
 import type { Prisma } from '@/generated/prisma/client';
+import type { DeviceStatus, StepOutcome } from '@/generated/prisma/enums';
 import { prisma } from './db';
 import type { Actor } from './identity';
-import { facilityDaysCutoff } from './time';
+import { facilityDayStart, facilityDaysCutoff, toFacilityLocal } from './time';
 import { availableWhere, currentRecipe } from './workflow';
 
 export async function getReceivingData(actor: Actor) {
@@ -31,9 +32,117 @@ export async function getReceivingData(actor: Actor) {
   return { units, cases, recentPackages };
 }
 
-export async function getBatchesData(actor: Actor) {
+export type BowieDickTodayStatus = StepOutcome | 'MISSING';
+
+export interface DeviceBowieDickStatus {
+  deviceId: string;
+  deviceCode: string;
+  deviceName: string;
+  deviceStatus: DeviceStatus;
+  todayStatus: BowieDickTodayStatus;
+  latestToday: {
+    id: string;
+    outcome: StepOutcome;
+    occurredAt: Date;
+    recordedAt: Date;
+    backdateReason: string | null;
+    note: string | null;
+    recordedByName: string;
+  } | null;
+}
+
+export interface BowieDickHistoryItem {
+  id: string;
+  deviceId: string;
+  deviceCode: string;
+  deviceName: string;
+  outcome: StepOutcome;
+  occurredAt: Date;
+  recordedAt: Date;
+  backdateReason: string | null;
+  note: string | null;
+  recordedByName: string;
+}
+
+export interface BowieDickData {
+  today: string;
+  devices: DeviceBowieDickStatus[];
+  history: BowieDickHistoryItem[];
+}
+
+/**
+ * Status uji Bowie-Dick hari ini (zona fasilitas) untuk setiap mesin uap aktif bertanda wajib,
+ * beserta riwayat uji terbaru di fasilitas pelaku. Memakai batas hari yang sama dengan gerbang siklus.
+ */
+export async function getBowieDickData(actor: Actor, now = new Date(), historyLimit = 20): Promise<BowieDickData> {
   const facilityId = actor.facilityId;
-  const [devices, readyPackages, activeLoads] = await Promise.all([
+  const today = toFacilityLocal(now, actor.timeZone).slice(0, 10);
+  const dayStart = facilityDayStart(today, actor.timeZone);
+  const [requiredDevices, todayTests, recentTests] = await Promise.all([
+    prisma.device.findMany({
+      where: { facilityId, active: true, method: 'STEAM', requiresBowieDick: true },
+      orderBy: { code: 'asc' },
+    }),
+    prisma.bowieDickTest.findMany({
+      where: { facilityId, occurredAt: { gte: dayStart, lte: now } },
+      orderBy: [{ occurredAt: 'desc' }, { recordedAt: 'desc' }],
+    }),
+    prisma.bowieDickTest.findMany({
+      where: { facilityId },
+      include: { device: { select: { code: true, name: true } } },
+      orderBy: [{ occurredAt: 'desc' }, { recordedAt: 'desc' }],
+      take: historyLimit,
+    }),
+  ]);
+
+  const actorIds = [...new Set([...todayTests, ...recentTests].map((item) => item.recordedBy))];
+  const users =
+    actorIds.length > 0
+      ? await prisma.user.findMany({ where: { facilityId, id: { in: actorIds } }, select: { id: true, name: true } })
+      : [];
+  const nameOf = new Map(users.map((user) => [user.id, user.name]));
+
+  const devices: DeviceBowieDickStatus[] = requiredDevices.map((device) => {
+    const latest = todayTests.find((item) => item.deviceId === device.id) ?? null;
+    return {
+      deviceId: device.id,
+      deviceCode: device.code,
+      deviceName: device.name,
+      deviceStatus: device.status,
+      todayStatus: latest ? latest.outcome : 'MISSING',
+      latestToday: latest
+        ? {
+            id: latest.id,
+            outcome: latest.outcome,
+            occurredAt: latest.occurredAt,
+            recordedAt: latest.recordedAt,
+            backdateReason: latest.backdateReason,
+            note: latest.note,
+            recordedByName: nameOf.get(latest.recordedBy) ?? 'Petugas',
+          }
+        : null,
+    };
+  });
+
+  const history: BowieDickHistoryItem[] = recentTests.map((item) => ({
+    id: item.id,
+    deviceId: item.deviceId,
+    deviceCode: item.device.code,
+    deviceName: item.device.name,
+    outcome: item.outcome,
+    occurredAt: item.occurredAt,
+    recordedAt: item.recordedAt,
+    backdateReason: item.backdateReason,
+    note: item.note,
+    recordedByName: nameOf.get(item.recordedBy) ?? 'Petugas',
+  }));
+
+  return { today, devices, history };
+}
+
+export async function getBatchesData(actor: Actor, now = new Date()) {
+  const facilityId = actor.facilityId;
+  const [devices, readyPackages, activeLoads, bowieDick] = await Promise.all([
     prisma.device.findMany({ where: { facilityId }, orderBy: { code: 'asc' } }),
     prisma.package.findMany({
       where: { facilityId, loadId: null, position: 'CSSD', qualityStatus: 'PENDING', blocked: false },
@@ -45,8 +154,9 @@ export async function getBatchesData(actor: Actor) {
       include: { setTemplate: true, device: true },
       orderBy: { code: 'desc' },
     }),
+    getBowieDickData(actor, now),
   ]);
-  return { devices, readyPackages, activeLoads };
+  return { devices, readyPackages, activeLoads, bowieDick };
 }
 
 export async function getBatchActivity(actor: Actor, loadCode: string) {
