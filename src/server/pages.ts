@@ -1,6 +1,8 @@
 // Query baca untuk halaman alur kerja. Semuanya dibatasi fasilitas pelaku.
+import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from './db';
 import type { Actor } from './identity';
+import { facilityDaysCutoff } from './time';
 import { availableWhere, currentRecipe } from './workflow';
 
 export async function getReceivingData(actor: Actor) {
@@ -65,17 +67,60 @@ export async function getBatchActivity(actor: Actor, loadCode: string) {
   return { load, audit };
 }
 
-export async function getStockData(actor: Actor) {
+const STOCK_PACKAGE_INCLUDE = {
+  setTemplate: true,
+  location: true,
+  load: true,
+  destinationUnit: true,
+  reservedRequest: { include: { unit: true } },
+} as const;
+
+/** Paket tersedia yang akan kedaluwarsa dalam `warningDays` hari kalender zona fasilitas (belum kedaluwarsa). */
+function expiringSoonWhere(facilityId: string, timeZone: string, warningDays: number, now: Date): Prisma.PackageWhereInput {
+  const { OR: _ignored, ...base } = availableWhere(facilityId, now);
+  return {
+    ...base,
+    expiresAt: { gt: now, lt: facilityDaysCutoff(now, warningDays, timeZone) },
+  };
+}
+
+/** Paket tersedia yang segera kedaluwarsa sesuai ambang Master, terurut FEFO (paling cepat kedaluwarsa di atas). */
+export async function getExpiringSoonPackages(actor: Actor, now = new Date()) {
+  const facility = await prisma.facility.findUniqueOrThrow({
+    where: { id: actor.facilityId },
+    select: { expiryWarningDays: true },
+  });
+  if (facility.expiryWarningDays === null) {
+    return { thresholdDays: null as number | null, packages: [], asOf: now };
+  }
+  const packages = await prisma.package.findMany({
+    where: expiringSoonWhere(actor.facilityId, actor.timeZone, facility.expiryWarningDays, now),
+    include: STOCK_PACKAGE_INCLUDE,
+    orderBy: [{ expiresAt: 'asc' }, { code: 'asc' }],
+  });
+  return { thresholdDays: facility.expiryWarningDays, packages, asOf: now };
+}
+
+/** Ringkasan jumlah paket tersedia yang segera kedaluwarsa, untuk dasbor supervisor. */
+export async function getExpiringSoonSummary(actor: Actor, now = new Date()) {
+  const facility = await prisma.facility.findUniqueOrThrow({
+    where: { id: actor.facilityId },
+    select: { expiryWarningDays: true },
+  });
+  if (facility.expiryWarningDays === null) {
+    return { thresholdDays: null as number | null, count: 0 };
+  }
+  const count = await prisma.package.count({
+    where: expiringSoonWhere(actor.facilityId, actor.timeZone, facility.expiryWarningDays, now),
+  });
+  return { thresholdDays: facility.expiryWarningDays, count };
+}
+
+export async function getStockData(actor: Actor, now = new Date()) {
   const facilityId = actor.facilityId;
-  const now = new Date();
-  const include = {
-    setTemplate: true,
-    location: true,
-    load: true,
-    destinationUnit: true,
-    reservedRequest: { include: { unit: true } },
-  } as const;
-  const [available, reserved, expired, held, returned, locations] = await Promise.all([
+  const include = STOCK_PACKAGE_INCLUDE;
+  const [facility, available, reserved, expired, held, returned, locations] = await Promise.all([
+    prisma.facility.findUniqueOrThrow({ where: { id: facilityId }, select: { expiryWarningDays: true } }),
     prisma.package.findMany({
       where: availableWhere(facilityId, now),
       include,
@@ -108,7 +153,15 @@ export async function getStockData(actor: Actor) {
     }),
     prisma.location.findMany({ where: { facilityId, active: true }, orderBy: { code: 'asc' } }),
   ]);
-  return { available, reserved, expired, held, returned, locations, asOf: now.getTime() };
+  const expiryWarningDays = facility.expiryWarningDays;
+  const cutoffMs = expiryWarningDays !== null ? facilityDaysCutoff(now, expiryWarningDays, actor.timeZone).getTime() : null;
+  const expiringSoon =
+    cutoffMs !== null
+      ? available.filter(
+          (item) => item.expiresAt !== null && item.expiresAt.getTime() > now.getTime() && item.expiresAt.getTime() < cutoffMs,
+        )
+      : [];
+  return { available, expiringSoon, reserved, expired, held, returned, locations, expiryWarningDays, asOf: now.getTime() };
 }
 
 export async function getDistributionData(actor: Actor) {

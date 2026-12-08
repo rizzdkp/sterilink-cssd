@@ -26,13 +26,29 @@ function method(value: string): SterilizationMethod {
   return value;
 }
 
-export async function saveFacility(actor: Actor, input: { name: string; timeZone: string }) {
+export async function saveFacility(actor: Actor, input: { name: string; timeZone: string; expiryWarningDays?: number | null }) {
   requireCapability(actor, 'master:manage');
   const name = text(input.name, 3, 120, 'Nama fasilitas 3 sampai 120 karakter.');
   if (!(FACILITY_TIME_ZONES as readonly string[]).includes(input.timeZone)) throw new DomainError('CSSD_VALIDATION', 'Pilih zona waktu.');
+  if (input.expiryWarningDays !== undefined && input.expiryWarningDays !== null) {
+    if (!Number.isInteger(input.expiryWarningDays) || input.expiryWarningDays < 1 || input.expiryWarningDays > 3650) {
+      throw new DomainError('CSSD_VALIDATION', 'Ambang peringatan kedaluwarsa harus bilangan bulat 1 sampai 3650 hari.');
+    }
+  }
   await prisma.$transaction(async (tx) => {
-    const facility = await tx.facility.update({ where: { id: actor.facilityId }, data: { name, timeZone: input.timeZone } });
-    await audit(tx, actor, 'Fasilitas diubah', 'FACILITY', facility.code, [], `${name}, zona ${input.timeZone}.`);
+    const facility = await tx.facility.update({
+      where: { id: actor.facilityId },
+      data: {
+        name,
+        timeZone: input.timeZone,
+        ...(input.expiryWarningDays !== undefined ? { expiryWarningDays: input.expiryWarningDays } : {}),
+      },
+    });
+    const warningDetail =
+      facility.expiryWarningDays !== null
+        ? `, ambang peringatan kedaluwarsa ${facility.expiryWarningDays} hari`
+        : ', ambang peringatan kedaluwarsa belum diatur';
+    await audit(tx, actor, 'Fasilitas diubah', 'FACILITY', facility.code, [], `${name}, zona ${input.timeZone}${warningDetail}.`);
   });
 }
 
