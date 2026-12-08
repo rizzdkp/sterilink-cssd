@@ -6,6 +6,10 @@
   min-width: 0;
 }
 
+.card > p + .button {
+  margin-top: 16px;
+}
+
 .trend-header {
   display: flex;
   flex-wrap: wrap;

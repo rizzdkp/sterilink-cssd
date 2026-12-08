@@ -135,6 +135,35 @@ test('laporan menampilkan rasio dengan penyebut dan ekspor CSV tercatat di audit
   await expect(page.getByRole('region', { name: /kejadian/ }).last()).toContainText('Data diekspor');
 });
 
+test('laporan ketepatan waktu permintaan menampilkan definisi, rincian per unit dengan penyebut, dan ekspor CSV teraudit', async ({
+  page,
+  context,
+}) => {
+  await loginAs(context, 'SUPERVISOR');
+  await page.goto('/cssd/reports');
+  await expectAccessible(page);
+
+  const timelinessRegion = page.getByRole('region', { name: 'Ketepatan waktu permintaan unit' });
+  await expect(timelinessRegion).toBeVisible();
+  await expect(timelinessRegion).toContainText('Pembilang adalah permintaan tidak dibatalkan');
+  await expect(timelinessRegion).toContainText(/\d+ dari \d+/);
+
+  const unitTable = page.getByRole('region', { name: 'Ketepatan waktu per unit' });
+  await expect(unitTable).toContainText('OK');
+  await expect(unitTable).toContainText(/\d+ dari \d+/);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Unduh ketepatan waktu permintaan (CSV)' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^cssd-timeliness-.*\.csv$/);
+
+  await page.goto('/cssd/audit?code=timeliness');
+  await expect(page.getByRole('region', { name: /kejadian/ }).last()).toContainText('Data diekspor');
+
+  await loginAs(context, 'MACHINE');
+  const forbidden = await context.request.get('/api/v1/cssd/exports?kind=timeliness');
+  expect(forbidden.status()).toBe(403);
+});
+
 test('dasbor tren bulanan menampilkan grafik, alternatif tabel dengan penyebut, ekspor teraudit dan lulus aksesibilitas', async ({
   page,
   context,
