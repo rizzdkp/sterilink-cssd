@@ -81,7 +81,7 @@ GitHub mencatat commit atas akun yang emailnya cocok dengan email commit, dan me
 - **Issue adalah kunci.** Sebelum agen mulai, manusia membuat atau memilih issue lalu meng-assign dirinya: `gh issue edit <n> --add-assignee @me`. Satu issue hanya dikerjakan satu agen.
 - **Jangan dua agen di berkas yang sama.** Pakai tabel area di CONTRIBUTING.md. Tugas lintas area (misalnya skema plus layar) dipecah: skema dan `src/server` lebih dulu, layar menyusul di PR berikutnya.
 - **Satu agen, satu branch, satu worktree.** Bila satu orang menjalankan beberapa agen sekaligus, setiap agen bekerja di `git worktree` sendiri agar tidak saling menimpa.
-- **Review tetap oleh manusia.** Agen membuka PR; penulisnya (manusia) menyalakan auto-merge dengan metode Rebase; pemilik area membaca diff, menjalankan alur di layar bila menyentuh UI, lalu menyetujui; GitHub me-merge setelah CI hijau. Agen tidak me-merge dan tidak menyalakan auto-merge.
+- **Review tetap tanggung jawab manusia.** Agen membuka PR; penulisnya (manusia) menyalakan auto-merge dengan metode Rebase; pemilik area membaca diff, menjalankan alur di layar bila menyentuh UI, lalu menyetujui; GitHub me-merge setelah CI hijau. Setiap anggota boleh memerintahkan agennya sendiri meng-approve PR anggota lain atau me-merge, setelah pemeriksaan di AGENTS.md bagian "Approve dan merge oleh agen" lulus. Boleh juga menunggu review agen pemilik repo (@rizzdkp) lebih dulu.
 
 ## Improvisasi: desain, penguatan alur, dan ide di luar issue
 
@@ -129,5 +129,6 @@ Contoh perintah awal yang cukup untuk agen di repo ini:
 Kerjakan issue #<n>. Baca AGENTS.md dan docs/HANDOFF.md dulu.
 Buat branch dari origin/main, tulis tes lebih dulu, jalankan pnpm check
 (dan pnpm build + pnpm test:e2e bila menyentuh layar), lalu buka PR yang
-menautkan issue. Jangan merge dan jangan menyalakan auto-merge. Laporkan hasil perintah apa adanya.
+menautkan issue. Setelah PR dibuka, nyalakan auto-merge dengan
+gh pr merge <nomor PR> --auto --rebase. Laporkan hasil perintah apa adanya.
 ```
