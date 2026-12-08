@@ -18,6 +18,10 @@ function hours(value: number | null): string {
   return value >= 24 ? `${(value / 24).toFixed(1)} hari` : `${value.toFixed(1)} jam`;
 }
 
+function ratioPercent(ratio: Ratio): string {
+  return ratio.denominator > 0 ? `${((ratio.numerator / ratio.denominator) * 100).toFixed(1)}%` : 'Tidak ada data';
+}
+
 function RatioRow({ label, ratio }: { label: string; ratio: Ratio }) {
   const percent = ratio.denominator > 0 ? ((ratio.numerator / ratio.denominator) * 100).toFixed(1) : null;
   return (
@@ -171,6 +175,70 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <a className="button button--secondary" href={`/api/v1/cssd/exports?kind=turnaround&${query}`}>
             <DownloadSimpleIcon aria-hidden size={16} weight="bold" />
             Unduh rincian per paket (CSV)
+          </a>
+        </section>
+
+        <section className="card" aria-labelledby="tepat-waktu-judul">
+          <h2 id="tepat-waktu-judul">Ketepatan waktu permintaan unit</h2>
+          <p className="muted">
+            Pembilang adalah permintaan tidak dibatalkan yang seluruh jumlahnya terkirim sebelum atau tepat waktu dibutuhkan; penyebut
+            adalah seluruh permintaan tidak dibatalkan yang batas waktunya jatuh pada periode ini, dengan permintaan belum terpenuhi setelah
+            batas waktu dihitung terlambat.
+          </p>
+          <dl className="facts facts--wide">
+            <div>
+              <dt>Tepat waktu</dt>
+              <dd className="num">{ratioPercent(report.timeliness.overall)}</dd>
+            </div>
+            <div>
+              <dt>Pembilang dan penyebut</dt>
+              <dd className="num">
+                {report.timeliness.overall.numerator} dari {report.timeliness.overall.denominator}
+              </dd>
+            </div>
+            <div>
+              <dt>Terlambat</dt>
+              <dd className="num">{report.timeliness.late}</dd>
+            </div>
+            {report.timeliness.pending > 0 ? (
+              <div>
+                <dt>Belum jatuh tempo</dt>
+                <dd className="num">{report.timeliness.pending}</dd>
+              </div>
+            ) : null}
+          </dl>
+          <h3 id="tepat-waktu-unit-judul">Ketepatan waktu per unit</h3>
+          {report.timeliness.byUnit.length === 0 ? (
+            <p className="muted">Tidak ada permintaan tidak dibatalkan dengan batas waktu pada periode ini.</p>
+          ) : (
+            <div className="scroll-x" tabIndex={0} role="region" aria-labelledby="tepat-waktu-unit-judul">
+              <table className="plain-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Unit</th>
+                    <th scope="col">Rasio</th>
+                    <th scope="col">Pembilang dan penyebut</th>
+                    <th scope="col">Terlambat</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.timeliness.byUnit.map((row) => (
+                    <tr key={row.unit}>
+                      <th scope="row">{row.unit}</th>
+                      <td className="num">{ratioPercent(row.ratio)}</td>
+                      <td className="num">
+                        {row.ratio.numerator} dari {row.ratio.denominator}
+                      </td>
+                      <td className="num">{row.late}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <a className="button button--secondary" href={`/api/v1/cssd/exports?kind=timeliness&${query}`}>
+            <DownloadSimpleIcon aria-hidden size={16} weight="bold" />
+            Unduh ketepatan waktu (CSV)
           </a>
         </section>
 

@@ -21,6 +21,7 @@ export type Capability =
   | 'handover:create'
   | 'handover:ack'
   | 'recall:manage'
+  | 'recall:ack'
   | 'report:read'
   | 'audit:read'
   | 'master:manage'
@@ -44,7 +45,7 @@ export const ROLES: Record<RoleKey, { label: string; station: string; capabiliti
   UNIT: {
     label: 'Petugas Unit',
     station: 'Unit pengguna',
-    capabilities: ['handover:read', 'handover:ack', 'request:read', 'request:create', 'manifest:create'],
+    capabilities: ['handover:read', 'handover:ack', 'request:read', 'request:create', 'manifest:create', 'recall:ack'],
   },
   SUPERVISOR: { label: 'Supervisor CSSD', station: 'Supervisi dan PPI', capabilities: [...OVERSIGHT, 'recall:manage'] },
   AUDITOR: { label: 'Auditor', station: 'Audit mutu', capabilities: OVERSIGHT },

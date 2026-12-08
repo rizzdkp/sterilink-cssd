@@ -4,7 +4,7 @@
 //  3. memeriksa ulang status di dalam transaksi (bukan percaya pada layar),
 //  4. menulis jejak audit bersama perubahannya.
 import type { Prisma } from '@/generated/prisma/client';
-import type { EvidenceKind, LineOutcome, RecallItemStatus, StepOutcome } from '@/generated/prisma/enums';
+import type { EvidenceKind, LineOutcome, RecallItemStatus, RecallUnitAckStatus, StepOutcome } from '@/generated/prisma/enums';
 import { writeAuditEvent } from './audit';
 import { prisma } from './db';
 import { can, type Actor, type Capability } from './identity';
@@ -1355,8 +1355,14 @@ export async function recordUsage(actor: Actor, input: { handoverCode: string; p
   requireCapability(actor, 'handover:ack');
   return prisma.$transaction(async (tx) => {
     const { handover, line } = await loadHandoverLine(tx, actor, input.handoverCode, input.packageCode);
+    if (line.package.blocked) {
+      throw new DomainError(
+        'CSSD_PACKAGE_UNAVAILABLE',
+        `Paket ${input.packageCode} sedang diblokir karena recall dan tidak boleh digunakan.`,
+      );
+    }
     const updated = await tx.package.updateMany({
-      where: { id: line.packageId, position: 'RECEIVED' },
+      where: { id: line.packageId, position: 'RECEIVED', blocked: false },
       data: { position: 'USED', version: { increment: 1 } },
     });
     if (updated.count !== 1)
@@ -1430,6 +1436,71 @@ export async function updateRecallItem(
       NOT_FOUND: 'belum ditemukan',
     };
     await audit(tx, actor, `Recall: paket ${label[input.status]}`, 'PACKAGE', input.packageCode, [recall.code], note ?? undefined);
+  });
+}
+
+/**
+ * Konfirmasi petugas unit pemegang paket saat recall terbuka: sudah dikarantina
+ * atau sudah dikembalikan ke CSSD. Tidak menutup recall dan tidak melepas blokir paket.
+ */
+export async function acknowledgeRecallItem(
+  actor: Actor,
+  input: {
+    recallCode: string;
+    packageCode: string;
+    action: RecallUnitAckStatus;
+    note?: string;
+    expectedVersion: number;
+  },
+) {
+  requireCapability(actor, 'recall:ack');
+  if (!actor.unitId) throw new DomainError('CSSD_FORBIDDEN', 'Akun ini tidak terikat ke unit pengguna.');
+  return prisma.$transaction(async (tx) => {
+    const recall = await tx.recall.findUnique({
+      where: { facilityId_code: { facilityId: actor.facilityId, code: input.recallCode } },
+      include: { items: { include: { package: true } } },
+    });
+    // Periksa kepemilikan unit lebih dulu agar unit lain tidak bisa menebak kode recall.
+    const item = recall?.items.find(
+      (entry) =>
+        entry.package.code === input.packageCode &&
+        entry.package.destinationUnitId === actor.unitId &&
+        (entry.positionAtOpen === 'DISPATCHED' || entry.positionAtOpen === 'RECEIVED' || entry.positionAtOpen === 'USED'),
+    );
+    if (!recall || !item) {
+      throw new DomainError('CSSD_NOT_FOUND', `Paket ${input.packageCode} tidak ditemukan pada recall untuk unit Anda.`);
+    }
+    if (recall.status !== 'OPEN') throw new DomainError('CSSD_INVALID_STATE', 'Recall ini sudah ditutup.');
+    if (item.unitAckStatus === 'RETURNED') {
+      throw new DomainError('CSSD_INVALID_STATE', 'Paket ini sudah dikonfirmasi dikembalikan oleh unit.');
+    }
+    if (item.unitAckStatus === 'QUARANTINED' && input.action === 'QUARANTINED') {
+      throw new DomainError('CSSD_INVALID_STATE', 'Paket ini sudah dikonfirmasi dikarantina oleh unit.');
+    }
+    const note = input.note?.trim().slice(0, 200) || null;
+    const updated = await tx.recallItem.updateMany({
+      where: { id: item.id, version: input.expectedVersion },
+      data: {
+        unitAckStatus: input.action,
+        unitAckNote: note,
+        unitAckBy: actor.id,
+        unitAckByName: actor.name,
+        unitAckAt: new Date(),
+        version: { increment: 1 },
+      },
+    });
+    if (updated.count !== 1) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+    const label = input.action === 'QUARANTINED' ? 'dikarantina' : 'dikembalikan';
+    const unitInfo = actor.unitCode ? `Unit ${actor.unitCode}` : 'Unit';
+    await audit(
+      tx,
+      actor,
+      `Recall dikonfirmasi unit: ${label}`,
+      'PACKAGE',
+      input.packageCode,
+      [recall.code],
+      note ? `${unitInfo}: ${note}` : unitInfo,
+    );
   });
 }
 

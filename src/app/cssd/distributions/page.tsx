@@ -178,8 +178,12 @@ export default async function DistributionsPage({ searchParams }: { searchParams
                             </span>
                             {line.note ? <span className="muted">Catatan: {line.note}</span> : null}
                           </span>
-                          <Tag label={outcome.label} tone={outcome.tone} />
-                          {canAck && line.outcome === 'PENDING' ? (
+                          {line.package.blocked ? (
+                            <Tag label="Diblokir recall" tone="hold" />
+                          ) : (
+                            <Tag label={outcome.label} tone={outcome.tone} />
+                          )}
+                          {canAck && line.outcome === 'PENDING' && !line.package.blocked ? (
                             <ActionForm action={acknowledgeAction} className="inline-form">
                               <input type="hidden" name="handoverCode" value={handover.code} />
                               <input type="hidden" name="packageCode" value={line.package.code} />
@@ -197,7 +201,7 @@ export default async function DistributionsPage({ searchParams }: { searchParams
                               </div>
                             </ActionForm>
                           ) : null}
-                          {canAck && line.outcome === 'RECEIVED' && line.package.position === 'RECEIVED' ? (
+                          {canAck && line.outcome === 'RECEIVED' && line.package.position === 'RECEIVED' && !line.package.blocked ? (
                             <ActionForm action={usageAction} className="button-row">
                               <input type="hidden" name="handoverCode" value={handover.code} />
                               <input type="hidden" name="packageCode" value={line.package.code} />
