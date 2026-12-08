@@ -45,6 +45,8 @@ import {
   recordInspection,
   recordLabelPrint,
   recordUsage,
+  releaseReservations,
+  reservePackages,
   setDeviceStatus,
   startCycle,
   updateRecallItem,
@@ -500,6 +502,25 @@ export const moveStockAction: Action = async (_previous, form) =>
 
 export const pullExpiredAction: Action = async () =>
   run(async (actor) => `${await pullExpired(actor)} paket kedaluwarsa ditarik untuk diproses ulang.`);
+
+export const reserveStockAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const count = await reservePackages(actor, {
+      requestCode: text(form, 'requestCode'),
+      packageCodes: codes(form, 'packageCodes'),
+      expectedVersion: int(form, 'version'),
+    });
+    return `${count} paket direservasi untuk ${text(form, 'requestCode')}.`;
+  });
+
+export const releaseReservationAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const count = await releaseReservations(actor, {
+      requestCode: text(form, 'requestCode'),
+      expectedVersion: int(form, 'version'),
+    });
+    return `${count} reservasi dilepas. Paket kembali tersedia.`;
+  });
 
 export const dispatchAction: Action = async (_previous, form) =>
   run(async (actor) => {

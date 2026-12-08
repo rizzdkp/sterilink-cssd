@@ -68,12 +68,23 @@ export async function getBatchActivity(actor: Actor, loadCode: string) {
 export async function getStockData(actor: Actor) {
   const facilityId = actor.facilityId;
   const now = new Date();
-  const include = { setTemplate: true, location: true, load: true, destinationUnit: true } as const;
-  const [available, expired, held, returned, locations] = await Promise.all([
+  const include = {
+    setTemplate: true,
+    location: true,
+    load: true,
+    destinationUnit: true,
+    reservedRequest: { include: { unit: true } },
+  } as const;
+  const [available, reserved, expired, held, returned, locations] = await Promise.all([
     prisma.package.findMany({
       where: availableWhere(facilityId, now),
       include,
       orderBy: [{ expiresAt: 'asc' }, { code: 'asc' }],
+    }),
+    prisma.package.findMany({
+      where: { facilityId, position: 'AVAILABLE', reservedRequestId: { not: null } },
+      include,
+      orderBy: [{ reservedAt: 'asc' }, { code: 'asc' }],
     }),
     prisma.package.findMany({
       where: { facilityId, position: 'AVAILABLE', expiresAt: { lte: now } },
@@ -97,19 +108,24 @@ export async function getStockData(actor: Actor) {
     }),
     prisma.location.findMany({ where: { facilityId, active: true }, orderBy: { code: 'asc' } }),
   ]);
-  return { available, expired, held, returned, locations, asOf: now.getTime() };
+  return { available, reserved, expired, held, returned, locations, asOf: now.getTime() };
 }
 
 export async function getDistributionData(actor: Actor) {
   const facilityId = actor.facilityId;
   // Petugas unit hanya melihat serah terima untuk unitnya sendiri.
   const scope = actor.unitId ? { destinationUnitId: actor.unitId } : {};
-  const [units, available, handovers, requests] = await Promise.all([
+  const [units, available, reserved, handovers, requests] = await Promise.all([
     prisma.unit.findMany({ where: { facilityId, active: true }, orderBy: { code: 'asc' } }),
     prisma.package.findMany({
       where: availableWhere(facilityId),
       include: { setTemplate: true, location: true, load: true },
       orderBy: [{ expiresAt: 'asc' }, { code: 'asc' }],
+    }),
+    prisma.package.findMany({
+      where: { facilityId, position: 'AVAILABLE', reservedRequestId: { not: null } },
+      include: { setTemplate: true, location: true, load: true, reservedRequest: { include: { unit: true } } },
+      orderBy: [{ reservedAt: 'asc' }, { code: 'asc' }],
     }),
     prisma.handover.findMany({
       where: { facilityId, ...scope },
@@ -123,7 +139,7 @@ export async function getDistributionData(actor: Actor) {
       orderBy: [{ priority: 'desc' }, { neededBy: 'asc' }],
     }),
   ]);
-  return { units, available, handovers, requests };
+  return { units, available, reserved, handovers, requests };
 }
 
 export async function getRequestsData(actor: Actor) {
@@ -133,7 +149,7 @@ export async function getRequestsData(actor: Actor) {
   const [requests, sets] = await Promise.all([
     prisma.unitRequest.findMany({
       where: { facilityId, ...scope },
-      include: { unit: true, setTemplate: true },
+      include: { unit: true, setTemplate: true, _count: { select: { reservations: true } } },
       orderBy: [{ status: 'asc' }, { priority: 'desc' }, { neededBy: 'asc' }],
       take: 100,
     }),

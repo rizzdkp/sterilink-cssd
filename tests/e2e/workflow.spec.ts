@@ -107,7 +107,11 @@ test('petugas distribusi memenuhi permintaan unit dari stok', async ({ page, con
   await loginAs(context, 'WAREHOUSE');
   await page.goto('/cssd/requests');
   await page.locator('.admin-row').filter({ hasText: requestCode }).getByRole('link', { name: 'Penuhi dari stok' }).click();
-  await expect(page.getByText(`Memenuhi ${requestCode}`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Reservasi paket untuk ${requestCode}` })).toBeVisible();
+  await page.getByRole('checkbox', { name: new RegExp(packageCode) }).check();
+  await page.getByRole('button', { name: 'Reservasi paket terpilih' }).click();
+  await expectSaved(page, /1 paket direservasi/);
+  await expect(page.getByText('Direservasi', { exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: new RegExp(packageCode) }).check();
   await page.getByRole('button', { name: 'Catat pengiriman' }).click();
   await expectSaved(page, /Serah terima ST-\d+ dibuat/);
