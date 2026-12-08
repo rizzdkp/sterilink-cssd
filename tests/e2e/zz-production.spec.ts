@@ -89,7 +89,7 @@ test('admin menambah set dengan komponen, mendaftarkan tray, dan mengatur kebija
   await expectSaved(page, 'Kebijakan bukti disimpan.');
 });
 
-test('admin tidak bisa melepas batch; mesin bisa ditandai tidak layak lalu layak', async ({ page, context }) => {
+test('admin tidak bisa melepas batch; mesin tidak layak tidak bisa layak lagi tanpa catatan pemeliharaan', async ({ page, context }) => {
   await loginAs(context, 'ADMIN');
   await page.goto('/cssd/batches/BT-0016');
   await expect(page.getByRole('button', { name: 'Setujui pelepasan' })).toHaveCount(0);
@@ -103,7 +103,10 @@ test('admin tidak bisa melepas batch; mesin bisa ditandai tidak layak lalu layak
   const again = page.locator('.handover__line').filter({ hasText: 'UAP-02' });
   await again.getByLabel('Alasan').fill('Kalibrasi selesai');
   await again.getByRole('button', { name: 'Tandai layak pakai' }).click();
-  await expectSaved(page, 'Mesin ditandai layak pakai.');
+  // Issue #36: kembali layak pakai butuh catatan pemeliharaan dan kualifikasi ulang yang lulus.
+  // Layar untuk mencatatnya menyusul, jadi di sini penolakannya yang diperiksa.
+  await expect(rejection(page)).toContainText('belum punya catatan pemeliharaan dan kualifikasi ulang');
+  await expect(page.getByRole('link', { name: '1 mesin tidak layak pakai' })).toBeVisible();
 });
 
 test('reviewer menahan batch dengan alasan lalu mencabut penahanan', async ({ page, context }) => {
