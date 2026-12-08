@@ -311,6 +311,46 @@ export async function getRecall(actor: Actor, code: string) {
   });
 }
 
+const UNIT_RECALL_POSITIONS = ['DISPATCHED', 'RECEIVED', 'USED'] as const;
+
+/** Daftar recall terbuka yang hanya memuat paket milik unit pelaku. */
+export async function getUnitOpenRecalls(actor: Actor) {
+  if (!actor.unitId) return [];
+  const itemScope = {
+    positionAtOpen: { in: [...UNIT_RECALL_POSITIONS] },
+    package: { destinationUnitId: actor.unitId },
+  };
+  return prisma.recall.findMany({
+    where: {
+      facilityId: actor.facilityId,
+      status: 'OPEN',
+      items: { some: itemScope },
+    },
+    include: {
+      load: true,
+      items: {
+        where: itemScope,
+        include: { package: { include: { setTemplate: true } } },
+        orderBy: { package: { code: 'asc' } },
+      },
+    },
+    orderBy: { openedAt: 'desc' },
+  });
+}
+
+/** Jumlah item recall terbuka di unit pelaku yang belum dikonfirmasi unit. */
+export async function getUnitPendingRecallCount(actor: Actor): Promise<number> {
+  if (!actor.unitId) return 0;
+  return prisma.recallItem.count({
+    where: {
+      recall: { facilityId: actor.facilityId, status: 'OPEN' },
+      positionAtOpen: { in: [...UNIT_RECALL_POSITIONS] },
+      package: { destinationUnitId: actor.unitId },
+      unitAckStatus: null,
+    },
+  });
+}
+
 export async function getTrace(actor: Actor, code: string) {
   const facilityId = actor.facilityId;
   const key = { facilityId_code: { facilityId, code } };
@@ -395,7 +435,15 @@ export async function getAttention(actor: Actor): Promise<Attention> {
         label: 'paket siap dikirim',
         href: '/cssd/distributions',
       };
-    case 'UNIT':
+    case 'UNIT': {
+      const pendingRecalls = await getUnitPendingRecallCount(actor);
+      if (pendingRecalls > 0) {
+        return {
+          count: pendingRecalls,
+          label: 'paket recall belum dikonfirmasi',
+          href: '/cssd/recalls',
+        };
+      }
       return {
         count: await prisma.handoverLine.count({
           where: { outcome: 'PENDING', handover: { facilityId, ...(actor.unitId ? { destinationUnitId: actor.unitId } : {}) } },
@@ -403,6 +451,7 @@ export async function getAttention(actor: Actor): Promise<Attention> {
         label: 'paket menunggu konfirmasi',
         href: '/cssd/distributions',
       };
+    }
     case 'SUPERVISOR':
       return {
         count: await prisma.recall.count({ where: { facilityId, status: 'OPEN' } }),
