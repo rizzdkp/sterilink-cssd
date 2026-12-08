@@ -1,9 +1,11 @@
-import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr';
+import { CheckCircleIcon, DownloadSimpleIcon, HourglassIcon, XCircleIcon } from '@phosphor-icons/react/dist/ssr';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AuditTrail } from '@/components/cssd/audit-trail';
 import { NoAccess } from '@/components/cssd/no-access';
 import { PageHeader } from '@/components/cssd/page-header';
+import { formatDate, formatTime } from '@/lib/format';
+import { verifyAuditChain } from '@/server/audit';
 import { can, getActor } from '@/server/identity';
 import { normalizeScanCode } from '@/server/queue/params';
 import { getAuditPage, resolvePeriod } from '@/server/reports';
@@ -29,7 +31,10 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const code = params.code ? normalizeScanCode(params.code) : null;
   const actorName = (params.actor ?? '').trim().slice(0, 80);
   const page = Math.max(1, Number.parseInt(params.page ?? '1', 10) || 1);
-  const { events, total, pageSize } = await getAuditPage(actor, period, { code: code ?? undefined, actor: actorName || undefined, page });
+  const [{ events, total, pageSize }, chain] = await Promise.all([
+    getAuditPage(actor, period, { code: code ?? undefined, actor: actorName || undefined, page }),
+    verifyAuditChain(actor.facilityId),
+  ]);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const base = new URLSearchParams({
     from: period.from,
@@ -48,6 +53,44 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         description="Seluruh kejadian yang tercatat aplikasi, tidak pernah diubah atau dihapus. Waktu dalam zona fasilitas."
       />
       <div className="stack">
+        <section className="card" aria-label="Status rantai audit">
+          <div className="card__title-row">
+            <h2>Integritas jejak audit</h2>
+            {chain.status === 'ok' ? (
+              <span className="tag tag--pass">
+                <CheckCircleIcon aria-hidden weight="bold" size={14} />
+                Rantai utuh
+              </span>
+            ) : chain.status === 'broken' ? (
+              <span className="tag tag--hold">
+                <XCircleIcon aria-hidden weight="bold" size={14} />
+                Rantai putus
+              </span>
+            ) : (
+              <span className="tag tag--neutral">
+                <HourglassIcon aria-hidden weight="bold" size={14} />
+                Belum ada rantai
+              </span>
+            )}
+          </div>
+          {chain.status === 'ok' ? (
+            <p className="muted">
+              Rantai hash audit utuh ({chain.checkedCount} kejadian terverifikasi
+              {chain.preChainCount > 0 ? `, ${chain.preChainCount} sebelum rantai` : ''}).
+            </p>
+          ) : chain.status === 'broken' && chain.brokenAt ? (
+            <p className="hint-hold" role="alert">
+              Rantai hash audit putus di {chain.brokenAt.entityCode}, {formatDate(chain.brokenAt.occurredAt.toISOString(), actor.timeZone)}{' '}
+              {formatTime(chain.brokenAt.occurredAt.toISOString(), actor.timeZone)}. {chain.brokenAt.reason}
+            </p>
+          ) : (
+            <p className="muted">
+              Belum ada kejadian dalam rantai hash audit
+              {chain.preChainCount > 0 ? ` (${chain.preChainCount} kejadian sebelum rantai)` : ''}.
+            </p>
+          )}
+        </section>
+
         <form className="card trace-search" action="/cssd/audit">
           <label className="field">
             <span>Dari tanggal</span>
@@ -83,7 +126,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               Unduh CSV
             </a>
           </div>
-          <AuditTrail events={events} timeZone={actor.timeZone} labelledBy="audit-judul" showActor />
+          <AuditTrail events={events} timeZone={actor.timeZone} labelledBy="audit-judul" showActor showChain />
           {pages > 1 ? (
             <nav className="pagination" aria-label="Halaman audit">
               {page > 1 ? (

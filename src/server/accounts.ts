@@ -1,6 +1,7 @@
 // Akun pengguna dan pemasangan pertama. Kata sandi di-hash oleh Better Auth
 // (scrypt); aplikasi tidak pernah menyimpan atau mencatat kata sandi asli.
 import { randomUUID } from 'node:crypto';
+import { writeAuditEvent } from './audit';
 import { auth } from './auth';
 import { prisma } from './db';
 import { ROLES, can, isRoleKey, type Actor, type RoleKey } from './identity';
@@ -107,18 +108,16 @@ export async function installFacility(input: {
       },
     });
     await tx.account.create({ data: { id: randomUUID(), userId, accountId: userId, providerId: 'credential', password: passwordHash } });
-    await tx.auditEvent.create({
-      data: {
-        facilityId: facility.id,
-        actorId: userId,
-        actorName: name,
-        actorRole: ROLES.ADMIN.label,
-        action: 'Aplikasi dipasang',
-        entityType: 'FACILITY',
-        entityCode: code,
-        related: ` ${code} ${username} `,
-        detail: `${facilityName}, zona ${input.timeZone}. Admin pertama: ${username}.`,
-      },
+    await writeAuditEvent(tx, {
+      facilityId: facility.id,
+      actorId: userId,
+      actorName: name,
+      actorRole: ROLES.ADMIN.label,
+      action: 'Aplikasi dipasang',
+      entityType: 'FACILITY',
+      entityCode: code,
+      related: ` ${code} ${username} `,
+      detail: `${facilityName}, zona ${input.timeZone}. Admin pertama: ${username}.`,
     });
     return facility;
   });
@@ -129,8 +128,8 @@ function requireUserManager(actor: Actor) {
 }
 
 async function auditAccount(actor: Actor, action: string, username: string, detail?: string) {
-  await prisma.auditEvent.create({
-    data: {
+  await prisma.$transaction((tx) =>
+    writeAuditEvent(tx, {
       facilityId: actor.facilityId,
       actorId: actor.id,
       actorName: actor.name,
@@ -140,8 +139,8 @@ async function auditAccount(actor: Actor, action: string, username: string, deta
       entityCode: username,
       related: ` ${username} `,
       detail,
-    },
-  });
+    }),
+  );
 }
 
 export async function createAccount(
@@ -150,13 +149,14 @@ export async function createAccount(
 ) {
   requireUserManager(actor);
   if (!isRoleKey(input.role)) throw new DomainError('CSSD_VALIDATION', 'Pilih peran.');
-  const unitId = input.role === 'UNIT' ? input.unitId || null : null;
-  const account: NewAccount = { name: input.name, username: input.username, password: input.password, role: input.role, unitId };
+  const role: RoleKey = input.role;
+  const unitId = role === 'UNIT' ? input.unitId || null : null;
+  const account: NewAccount = { name: input.name, username: input.username, password: input.password, role, unitId };
   const { name, username } = await validateAccount(actor.facilityId, account);
   const passwordHash = await hashPassword(input.password);
   const userId = randomUUID();
-  await prisma.$transaction([
-    prisma.user.create({
+  await prisma.$transaction(async (tx) => {
+    await tx.user.create({
       data: {
         id: userId,
         name,
@@ -164,27 +164,25 @@ export async function createAccount(
         displayUsername: username,
         email: `${username}@${actor.facilityId.slice(0, 8)}.cssd.invalid`,
         emailVerified: true,
-        role: input.role,
+        role,
         facilityId: actor.facilityId,
         unitId,
         mustChangePassword: true,
       },
-    }),
-    prisma.account.create({ data: { id: randomUUID(), userId, accountId: userId, providerId: 'credential', password: passwordHash } }),
-    prisma.auditEvent.create({
-      data: {
-        facilityId: actor.facilityId,
-        actorId: actor.id,
-        actorName: actor.name,
-        actorRole: actor.roleLabel,
-        action: 'Akun dibuat',
-        entityType: 'USER',
-        entityCode: username,
-        related: ` ${username} `,
-        detail: `${name}, peran ${ROLES[input.role].label}. Wajib ganti kata sandi saat masuk pertama.`,
-      },
-    }),
-  ]);
+    });
+    await tx.account.create({ data: { id: randomUUID(), userId, accountId: userId, providerId: 'credential', password: passwordHash } });
+    await writeAuditEvent(tx, {
+      facilityId: actor.facilityId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.roleLabel,
+      action: 'Akun dibuat',
+      entityType: 'USER',
+      entityCode: username,
+      related: ` ${username} `,
+      detail: `${name}, peran ${ROLES[role].label}. Wajib ganti kata sandi saat masuk pertama.`,
+    });
+  });
   return username;
 }
 
