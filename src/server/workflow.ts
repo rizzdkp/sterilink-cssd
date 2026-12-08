@@ -9,6 +9,7 @@ import { writeAuditEvent } from './audit';
 import { prisma } from './db';
 import { can, type Actor, type Capability } from './identity';
 import { projectQueueStatus } from './queue/status';
+import { facilityDayStart, toFacilityLocal } from './time';
 
 type Tx = Prisma.TransactionClient;
 
@@ -723,6 +724,7 @@ export async function startCycle(actor: Actor, input: { loadCode: string; expect
       throw new DomainError('CSSD_DEVICE_UNAVAILABLE', `Mesin ${load.device.code} sedang tidak layak pakai. Hubungi supervisor.`);
     }
     const now = new Date();
+    if (load.device?.requiresBowieDick) await requireBowieDickToday(tx, actor, load.device, now);
     await tx.stageEvent.upsert({
       where: { loadId_stage: { loadId: load.id, stage: 'STERILIZATION' } },
       create: { loadId: load.id, stage: 'STERILIZATION', occurredAt: now },
@@ -738,6 +740,32 @@ export async function startCycle(actor: Actor, input: { loadCode: string; expect
       load.packages.map((item) => item.code),
     );
   });
+}
+
+/**
+ * Gerbang uji Bowie-Dick (issue #36): mesin yang ditandai wajib harus punya uji lulus pada
+ * hari fasilitas ini, dan uji terakhir hari ini tidak boleh gagal.
+ */
+async function requireBowieDickToday(tx: Tx, actor: Actor, device: { id: string; code: string }, now: Date) {
+  const today = toFacilityLocal(now, actor.timeZone).slice(0, 10);
+  const start = facilityDayStart(today, actor.timeZone);
+  const latest = await tx.bowieDickTest.findFirst({
+    where: { deviceId: device.id, occurredAt: { gte: start, lte: now } },
+    orderBy: [{ occurredAt: 'desc' }, { recordedAt: 'desc' }],
+  });
+  if (!latest) {
+    throw new DomainError(
+      'CSSD_DEVICE_UNAVAILABLE',
+      `Mesin ${device.code} wajib uji Bowie-Dick harian dan belum ada uji lulus hari ini. Jalankan uji Bowie-Dick lalu catat hasilnya sebelum memulai siklus.`,
+    );
+  }
+  if (latest.outcome !== 'PASS') {
+    const at = toFacilityLocal(latest.occurredAt, actor.timeZone).slice(11, 16).replace(':', '.');
+    throw new DomainError(
+      'CSSD_DEVICE_UNAVAILABLE',
+      `Uji Bowie-Dick mesin ${device.code} pukul ${at} gagal. Mesin tidak boleh dipakai sampai uji ulang lulus dan dicatat.`,
+    );
+  }
 }
 
 const METHOD_NAME: Record<string, string> = { STEAM: 'uap', LOW_TEMP: 'suhu rendah' };
@@ -1444,14 +1472,143 @@ export async function closeRecall(actor: Actor, input: { recallCode: string; cap
 
 // ---------- Master ----------
 
+/**
+ * Ubah status layak pakai mesin. Mesin yang kembali dari tidak layak pakai wajib punya catatan
+ * pemeliharaan untuk gangguan itu dengan kualifikasi ulang yang lulus (issue #36).
+ */
 export async function setDeviceStatus(actor: Actor, input: { deviceId: string; status: 'ACTIVE' | 'OUT_OF_SERVICE'; reason: string }) {
   requireCapability(actor, 'master:manage');
   return prisma.$transaction(async (tx) => {
     const device = await tx.device.findFirst({ where: { id: input.deviceId, facilityId: actor.facilityId } });
     if (!device) throw new DomainError('CSSD_NOT_FOUND', 'Mesin tidak ditemukan.');
     const reason = requireText(input.reason, 'Tulis alasan perubahan status mesin.');
-    await tx.device.update({ where: { id: device.id }, data: { status: input.status } });
-    await audit(tx, actor, input.status === 'ACTIVE' ? 'Mesin layak pakai' : 'Mesin tidak layak pakai', 'DEVICE', device.code, [], reason);
+    const reactivating = input.status === 'ACTIVE' && device.status === 'OUT_OF_SERVICE';
+    let qualified = '';
+    if (reactivating) {
+      const latest = await tx.deviceMaintenance.findFirst({
+        where: { deviceId: device.id, outageStartedAt: device.statusChangedAt },
+        orderBy: { recordedAt: 'desc' },
+      });
+      if (!latest) {
+        throw new DomainError(
+          'CSSD_INVALID_STATE',
+          `Mesin ${device.code} belum punya catatan pemeliharaan dan kualifikasi ulang sejak dinyatakan tidak layak pakai. Catat pemeliharaannya lebih dulu.`,
+        );
+      }
+      if (latest.qualificationOutcome !== 'PASS') {
+        throw new DomainError(
+          'CSSD_INVALID_STATE',
+          `Kualifikasi ulang terakhir mesin ${device.code} gagal. Ulangi pemeliharaan dan kualifikasi, lalu catat hasil yang lulus.`,
+        );
+      }
+      qualified = ` Kualifikasi ulang lulus (${latest.qualificationCycles} siklus).`;
+    }
+    const goingOut = input.status === 'OUT_OF_SERVICE' && device.status !== 'OUT_OF_SERVICE';
+    await tx.device.update({
+      where: { id: device.id },
+      data: { status: input.status, ...(goingOut ? { statusChangedAt: new Date() } : {}) },
+    });
+    await audit(
+      tx,
+      actor,
+      input.status === 'ACTIVE' ? 'Mesin layak pakai' : 'Mesin tidak layak pakai',
+      'DEVICE',
+      device.code,
+      [],
+      `${reason}${qualified}`,
+    );
+  });
+}
+
+/** Catat uji Bowie-Dick satu mesin uap. Uji gagal wajib disertai catatan. */
+export async function recordBowieDickTest(
+  actor: Actor,
+  input: { deviceId: string; outcome: StepOutcome; note?: string; occurredAt?: Date | null; backdateReason?: string },
+) {
+  requireCapability(actor, 'evidence:record');
+  const when = resolveOccurredAt(input.occurredAt, input.backdateReason);
+  if (input.outcome !== 'PASS' && input.outcome !== 'FAIL') throw new DomainError('CSSD_VALIDATION', 'Pilih hasil uji: lulus atau gagal.');
+  const note =
+    input.outcome === 'FAIL'
+      ? requireText(input.note, 'Uji gagal wajib disertai catatan, misalnya pola perubahan warna indikator.')
+      : input.note?.trim().slice(0, 500) || null;
+  return prisma.$transaction(async (tx) => {
+    const device = await tx.device.findFirst({ where: { id: input.deviceId, facilityId: actor.facilityId } });
+    if (!device) throw new DomainError('CSSD_NOT_FOUND', 'Mesin tidak ditemukan.');
+    if (device.method !== 'STEAM')
+      throw new DomainError('CSSD_VALIDATION', `Uji Bowie-Dick hanya untuk mesin uap. ${device.code} bukan mesin uap.`);
+    const created = await tx.bowieDickTest.create({
+      data: {
+        facilityId: actor.facilityId,
+        deviceId: device.id,
+        outcome: input.outcome,
+        occurredAt: when.at,
+        backdateReason: when.reason,
+        note,
+        recordedBy: actor.id,
+      },
+    });
+    await audit(
+      tx,
+      actor,
+      'Uji Bowie-Dick dicatat',
+      'DEVICE',
+      device.code,
+      [],
+      `${input.outcome === 'PASS' ? 'Lulus' : 'Gagal'}.${note ? ` ${note}` : ''}${when.reason ? ` Dicatat mundur: ${when.reason}.` : ''}`,
+    );
+    return created;
+  });
+}
+
+/**
+ * Catat pemeliharaan dan kualifikasi ulang untuk mesin yang sedang tidak layak pakai. Jumlah
+ * siklus kualifikasi mengikuti SOP rumah sakit dan diisi petugas, bukan ditetapkan di kode.
+ */
+export async function recordDeviceMaintenance(
+  actor: Actor,
+  input: { deviceId: string; workDone: string; qualificationCycles: number; qualificationOutcome: StepOutcome; note?: string },
+) {
+  requireCapability(actor, 'master:manage');
+  const workDone = requireText(input.workDone, 'Tulis pekerjaan pemeliharaan yang dilakukan (minimal 3 karakter).');
+  if (!Number.isInteger(input.qualificationCycles) || input.qualificationCycles < 1 || input.qualificationCycles > 99) {
+    throw new DomainError('CSSD_VALIDATION', 'Isi jumlah siklus kualifikasi ulang yang dijalankan menurut SOP, 1 sampai 99.');
+  }
+  if (input.qualificationOutcome !== 'PASS' && input.qualificationOutcome !== 'FAIL') {
+    throw new DomainError('CSSD_VALIDATION', 'Pilih hasil kualifikasi ulang: lulus atau gagal.');
+  }
+  const note = input.note?.trim().slice(0, 500) || null;
+  return prisma.$transaction(async (tx) => {
+    const device = await tx.device.findFirst({ where: { id: input.deviceId, facilityId: actor.facilityId } });
+    if (!device) throw new DomainError('CSSD_NOT_FOUND', 'Mesin tidak ditemukan.');
+    if (device.status !== 'OUT_OF_SERVICE') {
+      throw new DomainError(
+        'CSSD_INVALID_STATE',
+        `Mesin ${device.code} sedang layak pakai. Nyatakan tidak layak pakai lebih dulu sebelum mencatat pemeliharaan.`,
+      );
+    }
+    const created = await tx.deviceMaintenance.create({
+      data: {
+        facilityId: actor.facilityId,
+        deviceId: device.id,
+        outageStartedAt: device.statusChangedAt,
+        workDone,
+        qualificationCycles: input.qualificationCycles,
+        qualificationOutcome: input.qualificationOutcome,
+        note,
+        recordedBy: actor.id,
+      },
+    });
+    await audit(
+      tx,
+      actor,
+      'Pemeliharaan mesin dicatat',
+      'DEVICE',
+      device.code,
+      [],
+      `${workDone}. Kualifikasi ulang ${input.qualificationCycles} siklus: ${input.qualificationOutcome === 'PASS' ? 'lulus' : 'gagal'}.${note ? ` ${note}` : ''}`,
+    );
+    return created;
   });
 }
 

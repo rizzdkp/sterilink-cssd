@@ -1,8 +1,11 @@
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { NoAccess } from '@/components/cssd/no-access';
 import { PageHeader } from '@/components/cssd/page-header';
+import { Tag } from '@/components/cssd/status-tag';
 import { can, getActor } from '@/server/identity';
+import { getExpiringSoonSummary } from '@/server/pages';
 import { getReport, getReportTrend, parseTrendRange, resolvePeriod, resolveTrendPeriod, type Ratio } from '@/server/reports';
 import { DomainError } from '@/server/workflow';
 import './reports.css';
@@ -43,8 +46,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   }
   const trendRange = parseTrendRange(params.trend);
   const trendPeriod = resolveTrendPeriod(actor.timeZone, period, trendRange);
-  const [report, trend] = await Promise.all([getReport(actor, period), getReportTrend(actor, trendPeriod)]);
+  const [report, trend, expiringSoon] = await Promise.all([
+    getReport(actor, period),
+    getReportTrend(actor, trendPeriod),
+    getExpiringSoonSummary(actor),
+  ]);
   const query = `from=${period.from}&to=${period.to}`;
+  const canMaster = can(actor, 'master:manage');
 
   return (
     <>
@@ -74,6 +82,42 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             </p>
           ) : null}
         </form>
+
+        <section className="card" aria-labelledby="peringatan-kedaluwarsa-judul">
+          <h2 id="peringatan-kedaluwarsa-judul">Peringatan kedaluwarsa stok</h2>
+          {expiringSoon.thresholdDays === null ? (
+            <p className="muted">
+              Ambang peringatan kedaluwarsa belum diisi.{' '}
+              {canMaster ? (
+                <Link href="/cssd/admin">Atur ambang peringatan kedaluwarsa di Master</Link>
+              ) : (
+                'Atur ambang peringatan kedaluwarsa di Master'
+              )}{' '}
+              untuk memantau paket yang segera kedaluwarsa.
+            </p>
+          ) : (
+            <>
+              <p className="muted">
+                Paket tersedia yang akan kedaluwarsa dalam {expiringSoon.thresholdDays} hari ke depan (zona {actor.timeZone}).
+              </p>
+              <dl className="facts facts--wide">
+                <div>
+                  <dt>Segera kedaluwarsa</dt>
+                  <dd className="num">
+                    {expiringSoon.count} paket{' '}
+                    <Tag
+                      label={expiringSoon.count > 0 ? 'Perlu dipakai duluan' : 'Tidak ada peringatan'}
+                      tone={expiringSoon.count > 0 ? 'wait' : 'pass'}
+                    />
+                  </dd>
+                </div>
+              </dl>
+              <Link className="button button--secondary" href="/cssd/stock?filter=expiring">
+                Lihat daftar segera kedaluwarsa di Stok ({expiringSoon.count})
+              </Link>
+            </>
+          )}
+        </section>
 
         <section className="card" aria-labelledby="volume-judul">
           <h2 id="volume-judul">
