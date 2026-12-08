@@ -41,6 +41,22 @@ export interface Ratio {
   denominator: number;
 }
 
+export interface UnitTimelinessRow {
+  unit: string;
+  unitName: string;
+  ratio: Ratio;
+  late: number;
+  pending: number;
+}
+
+export interface RequestTimelinessReport {
+  overall: Ratio;
+  late: number;
+  pending: number;
+  cancelled: number;
+  byUnit: UnitTimelinessRow[];
+}
+
 export const TREND_RANGES = ['3', '6', '12', 'period'] as const;
 export type TrendRange = (typeof TREND_RANGES)[number];
 
@@ -180,7 +196,118 @@ async function turnaroundRows(facilityId: string, period: Period) {
     }));
 }
 
-export async function getReport(actor: Actor, period: Period) {
+type TimelinessOutcome = 'ON_TIME' | 'LATE' | 'PENDING';
+
+interface TimelinessRow {
+  requestCode: string;
+  unit: string;
+  unitName: string;
+  setName: string;
+  quantity: number;
+  fulfilled: number;
+  priority: string;
+  neededBy: Date;
+  fulfilledAt: Date | null;
+  status: string;
+  outcome: TimelinessOutcome;
+}
+
+/**
+ * Rincian ketepatan waktu permintaan unit (PRD CSSD-10, CSSD-02):
+ * Pembilang = permintaan yang seluruh jumlahnya terkirim sebelum atau tepat neededBy.
+ * Penyebut = permintaan yang neededBy-nya jatuh di periode ini dan tidak dibatalkan.
+ * Permintaan belum terpenuhi saat neededBy lewat dihitung terlambat.
+ */
+async function requestTimelinessData(facilityId: string, period: Period, now: Date) {
+  const requests = await prisma.unitRequest.findMany({
+    where: { facilityId, neededBy: { gte: period.start, lt: period.end } },
+    include: {
+      unit: true,
+      setTemplate: true,
+      handovers: { select: { dispatchedAt: true }, orderBy: { dispatchedAt: 'asc' } },
+    },
+    orderBy: [{ neededBy: 'asc' }, { code: 'asc' }],
+  });
+
+  let cancelled = 0;
+  const rows: TimelinessRow[] = [];
+
+  for (const req of requests) {
+    if (req.status === 'CANCELLED') {
+      cancelled += 1;
+      continue;
+    }
+    const isFulfilled = req.status === 'FULFILLED' && req.fulfilled >= req.quantity && req.handovers.length > 0;
+    const fulfilledAt = isFulfilled ? req.handovers[req.handovers.length - 1]!.dispatchedAt : null;
+    let outcome: TimelinessOutcome;
+    if (fulfilledAt && fulfilledAt.getTime() <= req.neededBy.getTime()) {
+      outcome = 'ON_TIME';
+    } else if (fulfilledAt || req.neededBy.getTime() <= now.getTime()) {
+      outcome = 'LATE';
+    } else {
+      outcome = 'PENDING';
+    }
+    rows.push({
+      requestCode: req.code,
+      unit: req.unit.code,
+      unitName: req.unit.name,
+      setName: req.setTemplate.name,
+      quantity: req.quantity,
+      fulfilled: req.fulfilled,
+      priority: req.priority,
+      neededBy: req.neededBy,
+      fulfilledAt,
+      status: req.status,
+      outcome,
+    });
+  }
+
+  return { rows, cancelled };
+}
+
+function summarizeTimeliness(rows: TimelinessRow[], cancelled: number): RequestTimelinessReport {
+  let onTime = 0;
+  let late = 0;
+  let pending = 0;
+  const unitMap = new Map<string, UnitTimelinessRow>();
+
+  for (const row of rows) {
+    let unitRow = unitMap.get(row.unit);
+    if (!unitRow) {
+      unitRow = { unit: row.unit, unitName: row.unitName, ratio: { numerator: 0, denominator: 0 }, late: 0, pending: 0 };
+      unitMap.set(row.unit, unitRow);
+    }
+    unitRow.ratio.denominator += 1;
+    if (row.outcome === 'ON_TIME') {
+      onTime += 1;
+      unitRow.ratio.numerator += 1;
+    } else if (row.outcome === 'LATE') {
+      late += 1;
+      unitRow.late += 1;
+    } else {
+      pending += 1;
+      unitRow.pending += 1;
+    }
+  }
+
+  const byUnit = [...unitMap.values()].sort((a, b) => b.ratio.denominator - a.ratio.denominator || a.unit.localeCompare(b.unit));
+  return {
+    overall: { numerator: onTime, denominator: rows.length },
+    late,
+    pending,
+    cancelled,
+    byUnit,
+  };
+}
+
+/** Indikator ketepatan waktu permintaan unit per periode dan per unit. */
+export async function getRequestTimeliness(actor: Actor, period: Period, now = new Date()): Promise<RequestTimelinessReport> {
+  requireCapability(actor, 'report:read');
+  const { rows, cancelled } = await requestTimelinessData(actor.facilityId, period, now);
+  return summarizeTimeliness(rows, cancelled);
+}
+
+export async function getReport(actor: Actor, period: Period, now = new Date()) {
   requireCapability(actor, 'report:read');
   const facilityId = actor.facilityId;
   const inPeriod = { gte: period.start, lt: period.end };
@@ -200,6 +327,7 @@ export async function getReport(actor: Actor, period: Period) {
     turnaround,
     byUnit,
     rejectedLoads,
+    timelinessRaw,
   ] = await Promise.all([
     prisma.reprocessingCase.count({ where: { facilityId, receivedAt: inPeriod } }),
     prisma.package.count({ where: { facilityId, caseId: { not: null }, createdAt: inPeriod } }),
@@ -216,6 +344,7 @@ export async function getReport(actor: Actor, period: Period) {
     turnaroundRows(facilityId, period),
     prisma.reprocessingCase.groupBy({ by: ['originUnitId'], where: { facilityId, receivedAt: inPeriod }, _count: { _all: true } }),
     prisma.qualityDecision.count({ where: { load: { facilityId }, decidedAt: inPeriod, decision: 'REJECT' } }),
+    requestTimelinessData(facilityId, period, now),
   ]);
   const units = await prisma.unit.findMany({ where: { id: { in: byUnit.map((row) => row.originUnitId) } } });
   const hours = turnaround.map((row) => row.hours).sort((a, b) => a - b);
@@ -225,6 +354,7 @@ export async function getReport(actor: Actor, period: Period) {
     cleaningFail: { numerator: cleaningFail, denominator: cleaning } satisfies Ratio,
     inspectionFail: { numerator: inspectionFail, denominator: inspections } satisfies Ratio,
     unitRejected: { numerator: rejectedAcks, denominator: acks } satisfies Ratio,
+    timeliness: summarizeTimeliness(timelinessRaw.rows, timelinessRaw.cancelled),
     byUnit: byUnit
       .map((row) => ({ unit: units.find((unit) => unit.id === row.originUnitId)?.code ?? '-', count: row._count._all }))
       .sort((a, b) => b.count - a.count),
@@ -338,7 +468,7 @@ export async function getReportTrend(actor: Actor, period: Period): Promise<Repo
 
 // ---------- Ekspor CSV ----------
 
-export const EXPORT_KINDS = ['turnaround', 'nonconformity', 'trend', 'audit'] as const;
+export const EXPORT_KINDS = ['turnaround', 'nonconformity', 'timeliness', 'trend', 'audit'] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
 /**
@@ -417,6 +547,45 @@ export async function buildExport(
           .join('; '),
       ]),
     ].sort((a, b) => (a[0] as Date).getTime() - (b[0] as Date).getTime());
+  } else if (kind === 'timeliness') {
+    requireCapability(actor, 'report:read');
+    const { rows: data } = await requestTimelinessData(facilityId, period, new Date());
+    header = [
+      'permintaan',
+      'unit',
+      'set',
+      'jumlah_diminta',
+      'jumlah_terkirim',
+      'prioritas',
+      'dibutuhkan_utc',
+      'selesai_kirim_utc',
+      'status_permintaan',
+      'ketepatan',
+    ];
+    rows = data.map((row) => {
+      const timelinessLabel =
+        row.outcome === 'ON_TIME'
+          ? 'Tepat waktu'
+          : row.outcome === 'PENDING'
+            ? 'Menunggu (belum jatuh tempo)'
+            : row.status === 'PARTIAL'
+              ? 'Terlambat (terpenuhi sebagian)'
+              : row.status === 'OPEN'
+                ? 'Terlambat (belum terpenuhi)'
+                : 'Terlambat';
+      return [
+        row.requestCode,
+        row.unit,
+        row.setName,
+        row.quantity,
+        row.fulfilled,
+        row.priority,
+        row.neededBy,
+        row.fulfilledAt ?? '',
+        row.status,
+        timelinessLabel,
+      ];
+    });
   } else if (kind === 'trend') {
     const trend = await getReportTrend(actor, period);
     header = [
