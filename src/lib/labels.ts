@@ -55,3 +55,14 @@ export const REQUEST_STATUS: Record<'OPEN' | 'PARTIAL' | 'FULFILLED' | 'CANCELLE
   FULFILLED: { label: 'Terpenuhi', tone: 'pass' },
   CANCELLED: { label: 'Dibatalkan', tone: 'neutral' },
 };
+
+export const MANIFEST_STATUS: Record<'OPEN' | 'COMPLETED', { label: string; tone: Tone }> = {
+  OPEN: { label: 'Menunggu diterima', tone: 'wait' },
+  COMPLETED: { label: 'Selesai', tone: 'pass' },
+};
+
+export const MANIFEST_LINE: Record<'PENDING' | 'RECEIVED' | 'NOT_ARRIVED', { label: string; tone: Tone }> = {
+  PENDING: { label: 'Belum diterima', tone: 'wait' },
+  RECEIVED: { label: 'Diterima', tone: 'pass' },
+  NOT_ARRIVED: { label: 'Tidak tiba', tone: 'hold' },
+};
