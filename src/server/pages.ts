@@ -1,7 +1,7 @@
 // Query baca untuk halaman alur kerja. Semuanya dibatasi fasilitas pelaku.
 import { prisma } from './db';
 import type { Actor } from './identity';
-import { availableWhere } from './workflow';
+import { availableWhere, currentRecipe } from './workflow';
 
 export async function getReceivingData(actor: Actor) {
   const facilityId = actor.facilityId;
@@ -156,6 +156,88 @@ export async function getRequestsData(actor: Actor) {
     prisma.setTemplate.findMany({ where: { facilityId, active: true }, orderBy: { name: 'asc' } }),
   ]);
   return { requests, sets };
+}
+
+// ---------- Manifest retur ----------
+
+const recipeComponents = { include: { components: { orderBy: { sortOrder: 'asc' } } } } as const;
+
+/**
+ * Layar unit: manifest milik unit pelaku dan tray yang bisa dinyatakan kembali, yaitu
+ * tray yang tercatat berada di unit ini, tidak sedang diproses CSSD, tidak tercantum di
+ * manifest terbuka, dan bukan paket yang belum diterima unit. Aturan yang sama diperiksa
+ * ulang oleh `createReturnManifest`; daftar ini hanya membantu memilih.
+ */
+export async function getUnitManifestsData(actor: Actor) {
+  const unitId = actor.unitId;
+  if (!unitId) return { manifests: [], trays: [] };
+  const facilityId = actor.facilityId;
+  const [manifests, candidates] = await Promise.all([
+    prisma.returnManifest.findMany({
+      where: { facilityId, originUnitId: unitId },
+      include: { lines: { include: { tray: true, case: true }, orderBy: { tray: { code: 'asc' } } } },
+      // Status tersimpan sebagai teks: OPEN > COMPLETED, jadi urutan menurun menaruh manifest terbuka di atas.
+      orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
+      take: 50,
+    }),
+    prisma.tray.findMany({
+      where: {
+        facilityId,
+        active: true,
+        cases: { none: { status: { not: 'PACKAGED' } } },
+        manifestLines: { none: { outcome: 'PENDING', manifest: { status: 'OPEN' } } },
+        packages: { none: { qualityStatus: { not: 'REJECTED' }, position: { in: ['CSSD', 'AVAILABLE', 'DISPATCHED'] } } },
+      },
+      include: {
+        setTemplate: { include: { recipes: currentRecipe } },
+        packages: { where: { position: { in: ['RECEIVED', 'USED'] } }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+      orderBy: { code: 'asc' },
+    }),
+  ]);
+  const trays = candidates
+    .filter((tray) => (tray.packages[0]?.destinationUnitId ?? tray.homeUnitId) === unitId)
+    .map(({ packages: _packages, ...tray }) => tray);
+  return { manifests, trays };
+}
+
+/** Layar penerimaan: manifest yang masih menunggu, terlama lebih dulu. Petugas unit hanya melihat miliknya. */
+export async function getOpenManifests(actor: Actor) {
+  const scope = actor.unitId ? { originUnitId: actor.unitId } : {};
+  return prisma.returnManifest.findMany({
+    where: { facilityId: actor.facilityId, status: 'OPEN', ...scope },
+    include: { originUnit: true, lines: { include: { tray: true }, orderBy: { tray: { code: 'asc' } } } },
+    orderBy: { createdAt: 'asc' },
+  });
+}
+
+/**
+ * Rincian satu manifest. Isi resep tiap baris: resep kasus untuk tray yang sudah diterima,
+ * atau resep set yang berlaku sekarang untuk tray yang belum (itu yang diikat saat diterima).
+ */
+export async function getManifest(actor: Actor, code: string) {
+  const manifest = await prisma.returnManifest.findUnique({
+    where: { facilityId_code: { facilityId: actor.facilityId, code } },
+    include: {
+      originUnit: true,
+      lines: {
+        include: {
+          tray: { include: { setTemplate: { include: { recipes: currentRecipe } } } },
+          case: { include: { recipe: recipeComponents } },
+        },
+        orderBy: { tray: { code: 'asc' } },
+      },
+    },
+  });
+  if (!manifest || (actor.unitId && manifest.originUnitId !== actor.unitId)) return null;
+  return {
+    ...manifest,
+    lines: manifest.lines.map((line) => {
+      const recipe = line.case?.recipe ?? line.tray.setTemplate.recipes[0] ?? null;
+      const expectedCount = recipe ? recipe.components.reduce((sum, item) => sum + item.quantity, 0) : null;
+      return { ...line, recipe, expectedCount };
+    }),
+  };
 }
 
 export async function getRecalls(actor: Actor) {
