@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as healthGet } from '@/app/api/health/route';
 import { ensureDailyBackup, listBackups, manualBackup, verifyBackup } from '@/server/backup';
-import { getHealthStatus } from '@/server/health';
+import { prisma } from '@/server/db';
 import { actorByUsername } from './helpers';
 
 let backupDir: string;
@@ -87,9 +87,12 @@ describe('verifikasi backup dan pemeriksaan kesehatan', () => {
     expect(Object.keys(body).sort()).toEqual(['backupAgeHours', 'database', 'status']);
   });
 
-  it('endpoint kesehatan melaporkan degraded bila backup terverifikasi lebih tua dari 26 jam atau tidak ada', async () => {
-    const emptyHealth = await getHealthStatus();
+  it('endpoint kesehatan membalas 503 bila backup terverifikasi lebih tua dari 26 jam atau tidak ada', async () => {
+    const emptyResponse = await healthGet();
+    expect(emptyResponse.status).toBe(503);
+    const emptyHealth = (await emptyResponse.json()) as Record<string, unknown>;
     expect(emptyHealth.status).toBe('degraded');
+    expect(emptyHealth.database).toBe('ok');
     expect(emptyHealth.backupAgeHours).toBeNull();
 
     const daily = await ensureDailyBackup();
@@ -99,17 +102,22 @@ describe('verifikasi backup dan pemeriksaan kesehatan', () => {
     utimesSync(filePath, oldTime, oldTime);
     writeFileSync(`${filePath}.meta.json`, JSON.stringify({ status: 'verified', verifiedAt: oldTime.toISOString() }));
 
-    const staleHealth = await getHealthStatus();
+    const staleResponse = await healthGet();
+    expect(staleResponse.status).toBe(503);
+    const staleHealth = (await staleResponse.json()) as Record<string, unknown>;
     expect(staleHealth.status).toBe('degraded');
     expect(staleHealth.database).toBe('ok');
     expect(staleHealth.backupAgeHours).toBeGreaterThan(26);
+    expect(JSON.stringify(staleHealth)).not.toContain(backupDir);
   });
 
-  it('endpoint kesehatan melaporkan degraded tanpa detail galat bila database tidak bisa dibaca', async () => {
+  it('endpoint kesehatan membalas 503 tanpa detail galat bila database tidak bisa dibaca', async () => {
     await ensureDailyBackup();
-    const health = await getHealthStatus(async () => {
-      throw new Error('SQLITE_CANTOPEN: /secret/path/prisma/dev.db');
-    });
+    vi.spyOn(prisma, '$queryRawUnsafe').mockRejectedValueOnce(new Error('SQLITE_CANTOPEN: /secret/path/prisma/dev.db'));
+
+    const response = await healthGet();
+    expect(response.status).toBe(503);
+    const health = (await response.json()) as Record<string, unknown>;
 
     expect(health.status).toBe('degraded');
     expect(health.database).toBe('error');
