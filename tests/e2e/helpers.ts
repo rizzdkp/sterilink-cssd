@@ -29,6 +29,11 @@ export async function loginAs(context: BrowserContext, role: Role, password = E2
 
 /** Tidak ada pelanggaran aksesibilitas tingkat serius atau kritis (WCAG 2.2 AA). */
 export async function expectAccessible(page: Page) {
+  // Judul dari generateMetadata dikirim bertahap (streaming metadata Next 16). Setelah Server Action
+  // halaman dirender ulang dan <title> sempat tidak ada sampai metadata selesai; axe yang berjalan
+  // di jeda itu melaporkan document-title palsu (#45). Tunggu halaman stabil, bukan melonggarkan aturan:
+  // halaman yang memang tanpa judul tetap gagal di sini.
+  await expect(page, 'Halaman belum punya <title> berisi').toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   const blocking = results.violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical');
   expect(blocking.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`)).toEqual([]);
