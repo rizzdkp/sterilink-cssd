@@ -170,10 +170,12 @@ test('dasbor tren bulanan menampilkan grafik, alternatif tabel dengan penyebut, 
   expect(forbidden.status()).toBe(403);
 });
 
-test('auditor membaca audit tetapi tidak bisa membuka Master', async ({ page, context }) => {
+test('auditor membaca audit dan status rantai tetapi tidak bisa membuka Master', async ({ page, context }) => {
   await loginAs(context, 'AUDITOR');
   await page.goto('/cssd/audit');
   await expect(page.getByRole('heading', { level: 1, name: 'Audit' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Status rantai audit' })).toContainText('Rantai hash audit utuh');
+  await expectAccessible(page);
   await page.goto('/cssd/admin');
   await expect(page.getByRole('heading', { name: 'Halaman ini bukan untuk peran Anda' })).toBeVisible();
 });

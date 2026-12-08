@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
+import { recordBackupDownload } from '@/server/audit';
 import { backupPath } from '@/server/backup';
-import { prisma } from '@/server/db';
 import { errorResponse, withActor } from '@/server/http';
 import { DomainError } from '@/server/workflow';
 
@@ -18,18 +18,7 @@ export function GET(_request: Request, context: { params: Promise<{ name: string
       throw error;
     }
     // Unduhan backup berisi seluruh data: dicatat siapa yang mengambilnya.
-    await prisma.auditEvent.create({
-      data: {
-        facilityId: actor.facilityId,
-        actorId: actor.id,
-        actorName: actor.name,
-        actorRole: actor.roleLabel,
-        action: 'Backup diunduh',
-        entityType: 'BACKUP',
-        entityCode: name,
-        related: ` ${name} `,
-      },
-    });
+    await recordBackupDownload(actor, name);
     const stream = Readable.toWeb(createReadStream(path)) as ReadableStream;
     return new Response(stream, {
       headers: {

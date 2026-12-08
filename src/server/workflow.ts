@@ -5,6 +5,7 @@
 //  4. menulis jejak audit bersama perubahannya.
 import type { Prisma } from '@/generated/prisma/client';
 import type { EvidenceKind, LineOutcome, RecallItemStatus, StepOutcome } from '@/generated/prisma/enums';
+import { writeAuditEvent } from './audit';
 import { prisma } from './db';
 import { can, type Actor, type Capability } from './identity';
 import { projectQueueStatus } from './queue/status';
@@ -91,18 +92,16 @@ export async function audit(
   detail?: string,
 ) {
   const codes = [...new Set([entityCode, ...related.filter((code): code is string => Boolean(code))])];
-  await tx.auditEvent.create({
-    data: {
-      facilityId: actor.facilityId,
-      actorId: actor.id,
-      actorName: actor.name,
-      actorRole: actor.roleLabel,
-      action,
-      entityType,
-      entityCode,
-      related: ` ${codes.join(' ')} `,
-      detail: detail?.slice(0, 500),
-    },
+  await writeAuditEvent(tx, {
+    facilityId: actor.facilityId,
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: actor.roleLabel,
+    action,
+    entityType,
+    entityCode,
+    related: ` ${codes.join(' ')} `,
+    detail,
   });
 }
 

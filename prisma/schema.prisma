@@ -761,7 +761,12 @@ model AuditEvent {
   // Semua kode terkait, diapit spasi, supaya jejak bisa dicari per kode.
   related    String
   detail     String?
+  seq        Int?
+  prevHash   String?
+  hash       String?
 
+  @@unique([facilityId, seq])
+  @@unique([facilityId, prevHash])
   @@index([facilityId, occurredAt])
   @@index([facilityId, actorId, occurredAt])
 }
