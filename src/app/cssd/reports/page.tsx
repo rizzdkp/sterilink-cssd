@@ -238,7 +238,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           )}
           <a className="button button--secondary" href={`/api/v1/cssd/exports?kind=timeliness&${query}`}>
             <DownloadSimpleIcon aria-hidden size={16} weight="bold" />
-            Unduh ketepatan waktu permintaan (CSV)
+            Unduh ketepatan waktu (CSV)
           </a>
         </section>
 
