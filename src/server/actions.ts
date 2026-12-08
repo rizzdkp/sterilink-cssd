@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { EvidenceKind } from '@/generated/prisma/enums';
+import type { EvidenceKind, RecallUnitAckStatus } from '@/generated/prisma/enums';
 import {
   createAccount,
   installFacility,
@@ -23,6 +23,7 @@ import { fromFacilityLocal } from './time';
 import {
   DomainError,
   acknowledgePackage,
+  acknowledgeRecallItem,
   cancelLoad,
   cancelRequest,
   closeManifestLine,
@@ -601,6 +602,22 @@ export const recallItemAction: Action = async (_previous, form) =>
     const packageCode = text(form, 'packageCode');
     await updateRecallItem(actor, { recallCode: text(form, 'recallCode'), packageCode, status, note: text(form, 'note') });
     return `Tindak lanjut paket ${packageCode} disimpan.`;
+  });
+
+export const acknowledgeRecallUnitAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const action = oneOf(text(form, 'action'), ['QUARANTINED', 'RETURNED'] as const) as RecallUnitAckStatus;
+    const packageCode = text(form, 'packageCode');
+    await acknowledgeRecallItem(actor, {
+      recallCode: text(form, 'recallCode'),
+      packageCode,
+      action,
+      note: text(form, 'note'),
+      expectedVersion: int(form, 'version'),
+    });
+    return action === 'QUARANTINED'
+      ? `Konfirmasi karantina paket ${packageCode} disimpan.`
+      : `Konfirmasi pengembalian paket ${packageCode} disimpan.`;
   });
 
 export const closeRecallAction: Action = async (_previous, form) =>

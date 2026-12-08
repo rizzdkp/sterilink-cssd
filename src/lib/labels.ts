@@ -1,4 +1,11 @@
-import type { CaseStatus, LineOutcome, PackagePosition, QualityStatus, RecallItemStatus } from '@/generated/prisma/enums';
+import type {
+  CaseStatus,
+  LineOutcome,
+  PackagePosition,
+  QualityStatus,
+  RecallItemStatus,
+  RecallUnitAckStatus,
+} from '@/generated/prisma/enums';
 import type { Tone } from './format';
 
 export const CASE_STATUS: Record<CaseStatus, { label: string; tone: Tone }> = {
@@ -35,6 +42,11 @@ export const RECALL_ITEM: Record<RecallItemStatus, { label: string; tone: Tone }
   RECOVERED: { label: 'Berhasil ditarik', tone: 'pass' },
   USED: { label: 'Sudah digunakan', tone: 'hold' },
   NOT_FOUND: { label: 'Belum ditemukan', tone: 'hold' },
+};
+
+export const RECALL_UNIT_ACK: Record<RecallUnitAckStatus, { label: string; tone: Tone }> = {
+  QUARANTINED: { label: 'Sudah dikarantina', tone: 'wait' },
+  RETURNED: { label: 'Sudah dikembalikan', tone: 'pass' },
 };
 
 export const REQUEST_STATUS: Record<'OPEN' | 'PARTIAL' | 'FULFILLED' | 'CANCELLED', { label: string; tone: Tone }> = {

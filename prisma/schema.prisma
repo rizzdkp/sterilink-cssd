@@ -118,6 +118,12 @@ enum RecallItemStatus {
   NOT_FOUND
 }
 
+// Konfirmasi petugas unit pemegang paket saat recall terbuka (terpisah dari keputusan supervisor).
+enum RecallUnitAckStatus {
+  QUARANTINED
+  RETURNED
+}
+
 enum RequestPriority {
   ROUTINE
   URGENT
@@ -774,16 +780,23 @@ model Recall {
 }
 
 model RecallItem {
-  id             String           @id @default(uuid())
+  id             String               @id @default(uuid())
   recallId       String
-  recall         Recall           @relation(fields: [recallId], references: [id])
+  recall         Recall               @relation(fields: [recallId], references: [id])
   packageId      String
-  package        Package          @relation(fields: [packageId], references: [id])
+  package        Package              @relation(fields: [packageId], references: [id])
   positionAtOpen PackagePosition
-  status         RecallItemStatus @default(IDENTIFIED)
+  status         RecallItemStatus     @default(IDENTIFIED)
   note           String?
   updatedBy      String?
   updatedAt      DateTime?
+  // Konfirmasi petugas unit pemegang paket (tidak menutup recall atau melepas blokir).
+  unitAckStatus  RecallUnitAckStatus?
+  unitAckNote    String?
+  unitAckBy      String?
+  unitAckByName  String?
+  unitAckAt      DateTime?
+  version        Int                  @default(1)
 
   @@unique([recallId, packageId])
 }
