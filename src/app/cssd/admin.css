@@ -142,6 +142,7 @@
 
 .admin-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 12px;
 }
 
@@ -371,4 +372,42 @@
 .card > .facts + .button,
 .card > .scroll-x + .button {
   margin-top: 16px;
+}
+
+/* ---------- Pemeliharaan mesin & sasaran sentuh ---------- */
+
+.device-outage {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  background: var(--silver);
+}
+
+.device-outage h3 {
+  margin: 0;
+}
+
+.device-outage .inline-form {
+  margin-top: 2px;
+}
+
+.backdate__fields input {
+  max-width: 100%;
+}
+
+.inline-form .backdate {
+  flex-basis: 100%;
+}
+
+@media (pointer: coarse) {
+  .check,
+  .policy__kinds label,
+  .admin-row__edit summary,
+  .backdate summary {
+    min-height: 44px;
+  }
 }

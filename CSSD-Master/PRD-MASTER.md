@@ -95,11 +95,11 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 
 | v1.0 | Cakupan | Dipenuhi oleh | Sisa pekerjaan |
 | --- | --- | --- | --- |
-| CSSD-01 Master | Lokasi, set, komponen, mesin, kebijakan | P-04, P-05 | Selesai; isi set diversikan (versi resep), kasus dan inspeksi merujuk versi yang berlaku saat tray diterima. Mesin: penanda wajib uji Bowie-Dick harian dan log pemeliharaan dengan kualifikasi ulang (#36, domain selesai; layar Master belum) |
+| CSSD-01 Master | Lokasi, set, komponen, mesin, kebijakan | P-04, P-05 | Selesai; isi set diversikan (versi resep), kasus dan inspeksi merujuk versi yang berlaku saat tray diterima. Mesin: penanda wajib uji Bowie-Dick harian, log pemeliharaan dengan kualifikasi ulang, dan layar Master selesai (#36, #39) |
 | CSSD-02 Permintaan, manifest | Permintaan, penerimaan, selisih | P-06, P-07 | Manifest retur multi-tray: aturan domain dan tes selesai (#13); layar unit dan penerimaan menyusul di #21 dan #22 |
 | CSSD-03 Dekontaminasi, rework | Percobaan tertaut, gagal tetap terlihat | P-07, P-08 | Selesai |
 | CSSD-04 Checklist, label | Isi aktual per komponen, label unik, cetak ulang | P-08, P-09 | Selesai |
-| CSSD-05 Siklus dan bukti | Sumber, aktor, waktu, lingkup | P-10, P-18 | Lampiran berkas bukti (cetakan mesin, foto BI). Gerbang uji Bowie-Dick harian saat memulai siklus (#36, domain selesai; layar pencatatan uji belum) |
+| CSSD-05 Siklus dan bukti | Sumber, aktor, waktu, lingkup | P-10, P-18 | Lampiran berkas bukti (cetakan mesin, foto BI). Gerbang dan layar status serta pencatatan uji Bowie-Dick harian selesai (#36, #39) |
 | CSSD-06 Telaah mutu | Gerbang di server, tahan/tolak/lepas | P-10 | Selesai |
 | CSSD-07 Stok | Ketersediaan, kedaluwarsa, satu pemenang | P-11, P-12 | Selesai; reservasi paket untuk permintaan masuk lewat #5 |
 | CSSD-08 Distribusi | Konfirmasi per paket, lingkup unit | P-12 | Referensi klinis penggunaan (butuh kontrak RME) |
