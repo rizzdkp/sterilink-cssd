@@ -1,5 +1,6 @@
 import { BuildingsIcon, ListIcon } from '@phosphor-icons/react/dist/ssr';
 import { can, type Actor } from '@/server/identity';
+import { getUnitPendingRecallCount } from '@/server/pages';
 import { Announcer } from './announcer';
 import { NavList, type NavKey } from './nav-list';
 
@@ -13,15 +14,18 @@ function navFor(actor: Actor | null): NavKey[] {
   if (can(actor, 'batch:read')) keys.push('batches');
   if (can(actor, 'stock:read')) keys.push('stock');
   if (can(actor, 'handover:read')) keys.push('distributions');
-  if (can(actor, 'trace:read')) keys.push('trace', 'recalls');
+  if (can(actor, 'trace:read')) keys.push('trace');
+  if (can(actor, 'trace:read') || can(actor, 'recall:ack')) keys.push('recalls');
   if (can(actor, 'report:read')) keys.push('reports');
   if (can(actor, 'audit:read')) keys.push('audit');
   if (can(actor, 'master:manage')) keys.push('admin');
   return keys;
 }
 
-export function CssdWorkspaceShell({ actor, children }: { actor: Actor | null; children: React.ReactNode }) {
+export async function CssdWorkspaceShell({ actor, children }: { actor: Actor | null; children: React.ReactNode }) {
   const keys = navFor(actor);
+  const recallBadge = actor && can(actor, 'recall:ack') ? await getUnitPendingRecallCount(actor) : 0;
+  const badges: Partial<Record<NavKey, number>> = recallBadge > 0 ? { recalls: recallBadge } : {};
   return (
     <div className="shell">
       <a className="skip-link" href="#konten">
@@ -36,15 +40,20 @@ export function CssdWorkspaceShell({ actor, children }: { actor: Actor | null; c
         {keys.length > 0 ? (
           <>
             <nav className="nav nav--desktop" aria-label="Menu CSSD">
-              <NavList keys={keys} />
+              <NavList keys={keys} badges={badges} />
             </nav>
             <details className="nav nav--compact">
               <summary>
                 <ListIcon aria-hidden size={20} />
                 Menu
+                {recallBadge > 0 ? (
+                  <span className="nav__badge num" aria-label={`${recallBadge} recall belum dikonfirmasi`}>
+                    {recallBadge}
+                  </span>
+                ) : null}
               </summary>
               <nav aria-label="Menu CSSD">
-                <NavList keys={keys} />
+                <NavList keys={keys} badges={badges} />
               </nav>
             </details>
           </>

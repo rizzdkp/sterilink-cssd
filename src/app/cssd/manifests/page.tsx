@@ -6,62 +6,58 @@ import { PageHeader } from '@/components/cssd/page-header';
 import { Tag } from '@/components/cssd/status-tag';
 import { formatDate, formatTime } from '@/lib/format';
 import { MANIFEST_LINE, MANIFEST_STATUS } from '@/lib/labels';
-import { closeManifestAction, createManifestAction, receiveManifestAction } from '@/server/actions';
+import { closeManifestLineAction, createReturnManifestAction, receiveManifestLineAction } from '@/server/actions';
 import { can, getActor } from '@/server/identity';
-import { getOpenManifests, getUnitManifests } from '@/server/pages';
+import { getManifest, getOpenManifests, getUnitManifestsData } from '@/server/pages';
 import { toFacilityLocal } from '@/server/time';
 
 export const metadata: Metadata = { title: 'Manifest retur' };
 
-type UnitData = Awaited<ReturnType<typeof getUnitManifests>>;
-type OpenManifest = Awaited<ReturnType<typeof getOpenManifests>>[number];
+type UnitData = Awaited<ReturnType<typeof getUnitManifestsData>>;
+type ManifestDetail = NonNullable<Awaited<ReturnType<typeof getManifest>>>;
+type ManifestLine = ManifestDetail['lines'][number];
 
-/** Formulir unit: pilih tray kotor yang dikirim, isi jumlah komponen yang dinyatakan. */
+/** Formulir unit: pilih tray kotor yang dikirim per baris, isi jumlah komponen yang dinyatakan. */
 function CreateManifest({ trays }: { trays: UnitData['trays'] }) {
   return (
-    <ActionForm action={createManifestAction}>
+    <ActionForm action={createReturnManifestAction}>
       <div className="picker__scroll" tabIndex={0} role="region" aria-label="Tray yang dikembalikan">
         <table className="picker__table">
           <thead>
             <tr>
-              <th scope="col" className="picker__check">
-                <span className="visually-hidden">Pilih</span>
-              </th>
+              <th scope="col">#</th>
               <th scope="col">Tray</th>
-              <th scope="col">Set</th>
               <th scope="col">Jumlah komponen</th>
             </tr>
           </thead>
           <tbody>
-            {trays.map((tray) => {
-              const id = `tray-${tray.code}`;
-              return (
-                <tr key={tray.id}>
-                  <td className="picker__check">
-                    <input id={id} type="checkbox" name="trayCode" value={tray.code} />
-                  </td>
-                  <th scope="row">
-                    <label htmlFor={id} className="strong num">
-                      {tray.code}
-                    </label>
-                  </th>
-                  <td>
-                    <label htmlFor={id}>{tray.setTemplate.name}</label>
-                  </td>
-                  <td>
-                    <input
-                      name={`declared-${tray.code}`}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={999}
-                      defaultValue={0}
-                      aria-label={`Jumlah komponen ${tray.code}`}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
+            {trays.map((tray, index) => (
+              <tr key={tray.id}>
+                <td>{index + 1}</td>
+                <td>
+                  <select name="trayCode" defaultValue="" aria-label={`Tray baris ${index + 1}`}>
+                    <option value="">Pilih tray</option>
+                    {trays.map((option) => (
+                      <option key={option.id} value={option.code}>
+                        {option.code} — {option.setTemplate.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    name="declaredCount"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={999}
+                    defaultValue=""
+                    placeholder="0"
+                    aria-label={`Jumlah komponen baris ${index + 1}`}
+                  />
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -77,7 +73,7 @@ function CreateManifest({ trays }: { trays: UnitData['trays'] }) {
 }
 
 /** Baris satu manifest terbuka: terima tray, atau tutup karena tidak tiba. */
-function ReceiveLine({ manifest, line, timeZone }: { manifest: OpenManifest; line: OpenManifest['lines'][number]; timeZone: string }) {
+function ReceiveLine({ manifest, line, timeZone }: { manifest: ManifestDetail; line: ManifestLine; timeZone: string }) {
   const hidden = (
     <>
       <input type="hidden" name="manifestCode" value={manifest.code} />
@@ -98,7 +94,7 @@ function ReceiveLine({ manifest, line, timeZone }: { manifest: OpenManifest; lin
   }
   return (
     <div className="stack">
-      <ActionForm action={receiveManifestAction} className="inline-form">
+      <ActionForm action={receiveManifestLineAction} className="inline-form">
         {hidden}
         <label className="field">
           <span>Jumlah aktual</span>
@@ -123,7 +119,7 @@ function ReceiveLine({ manifest, line, timeZone }: { manifest: OpenManifest; lin
       </ActionForm>
       <details className="admin-row__edit">
         <summary>Catat mundur</summary>
-        <ActionForm action={receiveManifestAction} className="inline-form">
+        <ActionForm action={receiveManifestLineAction} className="inline-form">
           {hidden}
           <input type="hidden" name="actualCount" value={line.declaredCount} />
           <label className="field field--grow">
@@ -138,7 +134,7 @@ function ReceiveLine({ manifest, line, timeZone }: { manifest: OpenManifest; lin
           </div>
         </ActionForm>
       </details>
-      <ActionForm action={closeManifestAction} className="inline-form">
+      <ActionForm action={closeManifestLineAction} className="inline-form">
         {hidden}
         <label className="field field--grow">
           <span>Alasan tray tidak tiba (wajib)</span>
@@ -158,8 +154,9 @@ export default async function ManifestsPage() {
   const canReceive = actor ? can(actor, 'case:receive') : false;
   if (!actor || !(canCreate || canReceive)) return <NoAccess />;
 
-  const unit = canCreate ? await getUnitManifests(actor) : null;
-  const open = canReceive ? await getOpenManifests(actor) : [];
+  const unit = canCreate ? await getUnitManifestsData(actor) : null;
+  const open = canReceive ? await Promise.all((await getOpenManifests(actor)).map((row) => getManifest(actor, row.code))) : [];
+  const manifests = open.filter((manifest): manifest is ManifestDetail => manifest !== null);
   const fmt = (date: Date) => `${formatDate(date.toISOString(), actor.timeZone)}, ${formatTime(date.toISOString(), actor.timeZone)}`;
 
   return (
@@ -185,14 +182,14 @@ export default async function ManifestsPage() {
 
         {canReceive ? (
           <section className="card" aria-labelledby="terima-manifest-judul">
-            <h2 id="terima-manifest-judul">Manifest terbuka ({open.length})</h2>
-            {open.length === 0 ? (
+            <h2 id="terima-manifest-judul">Manifest terbuka ({manifests.length})</h2>
+            {manifests.length === 0 ? (
               <p className="muted">
                 Belum ada manifest retur yang menunggu diterima. Penerimaan tanpa manifest tetap bisa di halaman Penerimaan.
               </p>
             ) : (
               <ul className="case-list">
-                {open.map((manifest) => (
+                {manifests.map((manifest) => (
                   <li key={manifest.id} className="case-row">
                     <div className="case-row__head">
                       <div className="case-row__id">
@@ -223,9 +220,8 @@ export default async function ManifestsPage() {
                             <div className="case-row__meta">
                               <span className="muted">
                                 Dinyatakan unit: {line.declaredCount} komponen. Isi resep:{' '}
-                                {line.tray.setTemplate.recipes[0]?.components
-                                  .map((component) => `${component.name} ${component.quantity}`)
-                                  .join(', ') || 'belum ada resep aktif'}
+                                {line.recipe?.components.map((component) => `${component.name} ${component.quantity}`).join(', ') ||
+                                  'belum ada resep aktif'}
                                 .
                               </span>
                             </div>
@@ -273,7 +269,7 @@ export default async function ManifestsPage() {
                           <span className="handover__package">
                             <span className="strong num">{line.tray.code}</span>
                             <span className="muted">
-                              {line.tray.setTemplate.name}, dinyatakan {line.declaredCount} komponen
+                              dinyatakan {line.declaredCount} komponen
                               {line.note ? `. ${line.note}` : ''}
                             </span>
                           </span>

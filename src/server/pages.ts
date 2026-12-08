@@ -1,7 +1,9 @@
 // Query baca untuk halaman alur kerja. Semuanya dibatasi fasilitas pelaku.
+import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from './db';
 import type { Actor } from './identity';
-import { availableWhere } from './workflow';
+import { facilityDaysCutoff } from './time';
+import { availableWhere, currentRecipe } from './workflow';
 
 export async function getReceivingData(actor: Actor) {
   const facilityId = actor.facilityId;
@@ -65,17 +67,60 @@ export async function getBatchActivity(actor: Actor, loadCode: string) {
   return { load, audit };
 }
 
-export async function getStockData(actor: Actor) {
+const STOCK_PACKAGE_INCLUDE = {
+  setTemplate: true,
+  location: true,
+  load: true,
+  destinationUnit: true,
+  reservedRequest: { include: { unit: true } },
+} as const;
+
+/** Paket tersedia yang akan kedaluwarsa dalam `warningDays` hari kalender zona fasilitas (belum kedaluwarsa). */
+function expiringSoonWhere(facilityId: string, timeZone: string, warningDays: number, now: Date): Prisma.PackageWhereInput {
+  const { OR: _ignored, ...base } = availableWhere(facilityId, now);
+  return {
+    ...base,
+    expiresAt: { gt: now, lt: facilityDaysCutoff(now, warningDays, timeZone) },
+  };
+}
+
+/** Paket tersedia yang segera kedaluwarsa sesuai ambang Master, terurut FEFO (paling cepat kedaluwarsa di atas). */
+export async function getExpiringSoonPackages(actor: Actor, now = new Date()) {
+  const facility = await prisma.facility.findUniqueOrThrow({
+    where: { id: actor.facilityId },
+    select: { expiryWarningDays: true },
+  });
+  if (facility.expiryWarningDays === null) {
+    return { thresholdDays: null as number | null, packages: [], asOf: now };
+  }
+  const packages = await prisma.package.findMany({
+    where: expiringSoonWhere(actor.facilityId, actor.timeZone, facility.expiryWarningDays, now),
+    include: STOCK_PACKAGE_INCLUDE,
+    orderBy: [{ expiresAt: 'asc' }, { code: 'asc' }],
+  });
+  return { thresholdDays: facility.expiryWarningDays, packages, asOf: now };
+}
+
+/** Ringkasan jumlah paket tersedia yang segera kedaluwarsa, untuk dasbor supervisor. */
+export async function getExpiringSoonSummary(actor: Actor, now = new Date()) {
+  const facility = await prisma.facility.findUniqueOrThrow({
+    where: { id: actor.facilityId },
+    select: { expiryWarningDays: true },
+  });
+  if (facility.expiryWarningDays === null) {
+    return { thresholdDays: null as number | null, count: 0 };
+  }
+  const count = await prisma.package.count({
+    where: expiringSoonWhere(actor.facilityId, actor.timeZone, facility.expiryWarningDays, now),
+  });
+  return { thresholdDays: facility.expiryWarningDays, count };
+}
+
+export async function getStockData(actor: Actor, now = new Date()) {
   const facilityId = actor.facilityId;
-  const now = new Date();
-  const include = {
-    setTemplate: true,
-    location: true,
-    load: true,
-    destinationUnit: true,
-    reservedRequest: { include: { unit: true } },
-  } as const;
-  const [available, reserved, expired, held, returned, locations] = await Promise.all([
+  const include = STOCK_PACKAGE_INCLUDE;
+  const [facility, available, reserved, expired, held, returned, locations] = await Promise.all([
+    prisma.facility.findUniqueOrThrow({ where: { id: facilityId }, select: { expiryWarningDays: true } }),
     prisma.package.findMany({
       where: availableWhere(facilityId, now),
       include,
@@ -108,7 +153,15 @@ export async function getStockData(actor: Actor) {
     }),
     prisma.location.findMany({ where: { facilityId, active: true }, orderBy: { code: 'asc' } }),
   ]);
-  return { available, reserved, expired, held, returned, locations, asOf: now.getTime() };
+  const expiryWarningDays = facility.expiryWarningDays;
+  const cutoffMs = expiryWarningDays !== null ? facilityDaysCutoff(now, expiryWarningDays, actor.timeZone).getTime() : null;
+  const expiringSoon =
+    cutoffMs !== null
+      ? available.filter(
+          (item) => item.expiresAt !== null && item.expiresAt.getTime() > now.getTime() && item.expiresAt.getTime() < cutoffMs,
+        )
+      : [];
+  return { available, expiringSoon, reserved, expired, held, returned, locations, expiryWarningDays, asOf: now.getTime() };
 }
 
 export async function getDistributionData(actor: Actor) {
@@ -158,6 +211,88 @@ export async function getRequestsData(actor: Actor) {
   return { requests, sets };
 }
 
+// ---------- Manifest retur ----------
+
+const recipeComponents = { include: { components: { orderBy: { sortOrder: 'asc' } } } } as const;
+
+/**
+ * Layar unit: manifest milik unit pelaku dan tray yang bisa dinyatakan kembali, yaitu
+ * tray yang tercatat berada di unit ini, tidak sedang diproses CSSD, tidak tercantum di
+ * manifest terbuka, dan bukan paket yang belum diterima unit. Aturan yang sama diperiksa
+ * ulang oleh `createReturnManifest`; daftar ini hanya membantu memilih.
+ */
+export async function getUnitManifestsData(actor: Actor) {
+  const unitId = actor.unitId;
+  if (!unitId) return { manifests: [], trays: [] };
+  const facilityId = actor.facilityId;
+  const [manifests, candidates] = await Promise.all([
+    prisma.returnManifest.findMany({
+      where: { facilityId, originUnitId: unitId },
+      include: { lines: { include: { tray: true, case: true }, orderBy: { tray: { code: 'asc' } } } },
+      // Status tersimpan sebagai teks: OPEN > COMPLETED, jadi urutan menurun menaruh manifest terbuka di atas.
+      orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
+      take: 50,
+    }),
+    prisma.tray.findMany({
+      where: {
+        facilityId,
+        active: true,
+        cases: { none: { status: { not: 'PACKAGED' } } },
+        manifestLines: { none: { outcome: 'PENDING', manifest: { status: 'OPEN' } } },
+        packages: { none: { qualityStatus: { not: 'REJECTED' }, position: { in: ['CSSD', 'AVAILABLE', 'DISPATCHED'] } } },
+      },
+      include: {
+        setTemplate: { include: { recipes: currentRecipe } },
+        packages: { where: { position: { in: ['RECEIVED', 'USED'] } }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+      orderBy: { code: 'asc' },
+    }),
+  ]);
+  const trays = candidates
+    .filter((tray) => (tray.packages[0]?.destinationUnitId ?? tray.homeUnitId) === unitId)
+    .map(({ packages: _packages, ...tray }) => tray);
+  return { manifests, trays };
+}
+
+/** Layar penerimaan: manifest yang masih menunggu, terlama lebih dulu. Petugas unit hanya melihat miliknya. */
+export async function getOpenManifests(actor: Actor) {
+  const scope = actor.unitId ? { originUnitId: actor.unitId } : {};
+  return prisma.returnManifest.findMany({
+    where: { facilityId: actor.facilityId, status: 'OPEN', ...scope },
+    include: { originUnit: true, lines: { include: { tray: true }, orderBy: { tray: { code: 'asc' } } } },
+    orderBy: { createdAt: 'asc' },
+  });
+}
+
+/**
+ * Rincian satu manifest. Isi resep tiap baris: resep kasus untuk tray yang sudah diterima,
+ * atau resep set yang berlaku sekarang untuk tray yang belum (itu yang diikat saat diterima).
+ */
+export async function getManifest(actor: Actor, code: string) {
+  const manifest = await prisma.returnManifest.findUnique({
+    where: { facilityId_code: { facilityId: actor.facilityId, code } },
+    include: {
+      originUnit: true,
+      lines: {
+        include: {
+          tray: { include: { setTemplate: { include: { recipes: currentRecipe } } } },
+          case: { include: { recipe: recipeComponents } },
+        },
+        orderBy: { tray: { code: 'asc' } },
+      },
+    },
+  });
+  if (!manifest || (actor.unitId && manifest.originUnitId !== actor.unitId)) return null;
+  return {
+    ...manifest,
+    lines: manifest.lines.map((line) => {
+      const recipe = line.case?.recipe ?? line.tray.setTemplate.recipes[0] ?? null;
+      const expectedCount = recipe ? recipe.components.reduce((sum, item) => sum + item.quantity, 0) : null;
+      return { ...line, recipe, expectedCount };
+    }),
+  };
+}
+
 export async function getRecalls(actor: Actor) {
   return prisma.recall.findMany({
     where: { facilityId: actor.facilityId },
@@ -168,74 +303,52 @@ export async function getRecalls(actor: Actor) {
 
 // ---------- Manifest retur dari unit ----------
 
-/** Manifest satu unit, untuk petugas unit melihat status tiap barisnya. */
-export async function getUnitManifests(actor: Actor) {
-  const facilityId = actor.facilityId;
-  const [manifests, trays] = await Promise.all([
-    prisma.returnManifest.findMany({
-      where: { facilityId, ...(actor.unitId ? { originUnitId: actor.unitId } : {}) },
-      include: { lines: { include: { tray: { include: { setTemplate: true } } } }, originUnit: true },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    }),
-    // Calon tray unit ini: tray miliknya atau paket terakhirnya diterima unit ini.
-    // Validasi posisi sebenarnya tetap di createReturnManifest.
-    prisma.tray.findMany({
-      where: {
-        facilityId,
-        active: true,
-        ...(actor.unitId
-          ? {
-              OR: [
-                { homeUnitId: actor.unitId },
-                { packages: { some: { destinationUnitId: actor.unitId, position: { in: ['RECEIVED', 'USED'] } } } },
-              ],
-            }
-          : {}),
-        manifestLines: { none: { outcome: 'PENDING', manifest: { status: 'OPEN' } } },
-        // Tray yang masih berupa paket belum diterima unit atau masih diproses tidak ditawarkan;
-        // createReturnManifest tetap menolak bila lolos dari saringan ini.
-        packages: { none: { qualityStatus: { not: 'REJECTED' }, position: { in: ['CSSD', 'AVAILABLE', 'DISPATCHED'] } } },
-        cases: { none: { status: { not: 'PACKAGED' } } },
-      },
-      include: { setTemplate: true },
-      orderBy: { code: 'asc' },
-      take: 200,
-    }),
-  ]);
-  return { manifests, trays };
-}
-
-/** Manifest terbuka untuk penerimaan, beserta baris dan isi resep tray-nya. */
-export async function getOpenManifests(actor: Actor) {
-  const manifests = await prisma.returnManifest.findMany({
-    where: { facilityId: actor.facilityId, status: 'OPEN' },
-    include: {
-      originUnit: true,
-      lines: {
-        include: {
-          tray: {
-            include: {
-              setTemplate: {
-                include: { recipes: { orderBy: { version: 'desc' }, take: 1, include: { components: true } } },
-              },
-            },
-          },
-        },
-      },
-    },
-    orderBy: { createdAt: 'asc' },
-    take: 20,
-  });
-  return manifests;
-}
-
 export async function getRecall(actor: Actor, code: string) {
   return prisma.recall.findUnique({
     where: { facilityId_code: { facilityId: actor.facilityId, code } },
     include: {
       load: true,
       items: { include: { package: { include: { destinationUnit: true, setTemplate: true } } }, orderBy: { package: { code: 'asc' } } },
+    },
+  });
+}
+
+const UNIT_RECALL_POSITIONS = ['DISPATCHED', 'RECEIVED', 'USED'] as const;
+
+/** Daftar recall terbuka yang hanya memuat paket milik unit pelaku. */
+export async function getUnitOpenRecalls(actor: Actor) {
+  if (!actor.unitId) return [];
+  const itemScope = {
+    positionAtOpen: { in: [...UNIT_RECALL_POSITIONS] },
+    package: { destinationUnitId: actor.unitId },
+  };
+  return prisma.recall.findMany({
+    where: {
+      facilityId: actor.facilityId,
+      status: 'OPEN',
+      items: { some: itemScope },
+    },
+    include: {
+      load: true,
+      items: {
+        where: itemScope,
+        include: { package: { include: { setTemplate: true } } },
+        orderBy: { package: { code: 'asc' } },
+      },
+    },
+    orderBy: { openedAt: 'desc' },
+  });
+}
+
+/** Jumlah item recall terbuka di unit pelaku yang belum dikonfirmasi unit. */
+export async function getUnitPendingRecallCount(actor: Actor): Promise<number> {
+  if (!actor.unitId) return 0;
+  return prisma.recallItem.count({
+    where: {
+      recall: { facilityId: actor.facilityId, status: 'OPEN' },
+      positionAtOpen: { in: [...UNIT_RECALL_POSITIONS] },
+      package: { destinationUnitId: actor.unitId },
+      unitAckStatus: null,
     },
   });
 }
@@ -324,7 +437,15 @@ export async function getAttention(actor: Actor): Promise<Attention> {
         label: 'paket siap dikirim',
         href: '/cssd/distributions',
       };
-    case 'UNIT':
+    case 'UNIT': {
+      const pendingRecalls = await getUnitPendingRecallCount(actor);
+      if (pendingRecalls > 0) {
+        return {
+          count: pendingRecalls,
+          label: 'paket recall belum dikonfirmasi',
+          href: '/cssd/recalls',
+        };
+      }
       return {
         count: await prisma.handoverLine.count({
           where: { outcome: 'PENDING', handover: { facilityId, ...(actor.unitId ? { destinationUnitId: actor.unitId } : {}) } },
@@ -332,6 +453,7 @@ export async function getAttention(actor: Actor): Promise<Attention> {
         label: 'paket menunggu konfirmasi',
         href: '/cssd/distributions',
       };
+    }
     case 'SUPERVISOR':
       return {
         count: await prisma.recall.count({ where: { facilityId, status: 'OPEN' } }),

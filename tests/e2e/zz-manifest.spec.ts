@@ -14,20 +14,22 @@ test('petugas unit membuat manifest retur berisi tray kotor', async ({ page, con
   await page.goto('/cssd/manifests');
   await expectAccessible(page);
 
-  // Tray yang ditawarkan layar, supaya tes tidak bergantung nomor tray latihan.
-  const rows = page.locator('.picker__table tbody tr');
-  const jumlah = await rows.count();
-  trayTerima = (await rows.first().locator('th').innerText()).trim();
-  await rows.first().getByRole('checkbox').check();
-  await page.getByLabel(`Jumlah komponen ${trayTerima}`).fill('6');
-  if (jumlah > 1) {
-    trayTutup = (await rows.nth(1).locator('th').innerText()).trim();
-    await rows.nth(1).getByRole('checkbox').check();
-    await page.getByLabel(`Jumlah komponen ${trayTutup}`).fill('6');
+  // Pilihan tray diambil dari layar, supaya tes tidak bergantung nomor tray latihan.
+  const baris1 = page.getByLabel('Tray baris 1');
+  trayTerima = (await baris1.locator('option').nth(1).getAttribute('value')) ?? '';
+  await baris1.selectOption(trayTerima);
+  await page.getByLabel('Jumlah komponen baris 1').fill('6');
+
+  const opsi = page.getByLabel('Tray baris 2').locator('option');
+  if ((await opsi.count()) > 2) {
+    const baris2 = page.getByLabel('Tray baris 2');
+    trayTutup = (await opsi.nth(2).getAttribute('value')) ?? '';
+    await baris2.selectOption(trayTutup);
+    await page.getByLabel('Jumlah komponen baris 2').fill('6');
   }
   await page.getByRole('button', { name: 'Kirim manifest' }).click();
 
-  manifestCode = await codeFrom(page, /Manifest (RT-\d+) dibuat/);
+  manifestCode = await codeFrom(page, /Manifest (RT-\d+) dikirim/);
   const card = page.locator('.admin-row').filter({ hasText: manifestCode });
   await expect(card).toContainText(trayTerima);
   if (trayTutup) await expect(card).toContainText(trayTutup);
@@ -50,7 +52,7 @@ test('operator penerimaan menerima tray dari manifest, selisih wajib catatan', a
 
   await baris.getByLabel(`Kondisi ${trayTerima}`).fill('Kurang satu komponen');
   await baris.getByRole('button', { name: 'Terima tray' }).click();
-  await expectSaved(page, new RegExp(`Tray ${trayTerima} diterima sebagai kasus KS-\\d+`));
+  await expectSaved(page, new RegExp(`Tray ${trayTerima} dari manifest ${manifestCode} diterima sebagai kasus KS-\\d+`));
 });
 
 test('operator penerimaan menutup tray yang tidak tiba, manifest selesai', async ({ page, context }) => {
@@ -63,7 +65,7 @@ test('operator penerimaan menutup tray yang tidak tiba, manifest selesai', async
     const manifest = page.locator('.case-row').filter({ hasText: manifestCode }).first();
     await manifest.getByLabel(`Alasan ${trayTutup} tidak tiba`).fill('Tray tertinggal di unit');
     await manifest.getByRole('button', { name: 'Tray tidak tiba' }).click();
-    await expectSaved(page, `Tray ${trayTutup} ditutup sebagai tidak tiba di manifest ${manifestCode}.`);
+    await expectSaved(page, `Tray ${trayTutup} di manifest ${manifestCode} dicatat tidak tiba.`);
   }
 
   await expect(page.getByText('Manifest terbuka (0)')).toBeVisible();

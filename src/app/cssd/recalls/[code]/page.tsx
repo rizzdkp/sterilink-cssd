@@ -6,7 +6,7 @@ import { NoAccess } from '@/components/cssd/no-access';
 import { PageHeader } from '@/components/cssd/page-header';
 import { Tag } from '@/components/cssd/status-tag';
 import { formatDate, formatTime } from '@/lib/format';
-import { POSITION, RECALL_ITEM } from '@/lib/labels';
+import { POSITION, RECALL_ITEM, RECALL_UNIT_ACK } from '@/lib/labels';
 import { closeRecallAction, recallItemAction } from '@/server/actions';
 import { can, getActor } from '@/server/identity';
 import { getRecall } from '@/server/pages';
@@ -68,6 +68,17 @@ export default async function RecallPage({ params }: Props) {
                       Saat recall: {POSITION[item.positionAtOpen].toLowerCase()}
                       {item.package.destinationUnit ? `, unit ${item.package.destinationUnit.code}` : ''}
                     </span>
+                    {item.unitAckStatus ? (
+                      <span className="muted">
+                        Konfirmasi unit: <span className="strong">{RECALL_UNIT_ACK[item.unitAckStatus].label}</span>
+                        {item.unitAckByName ? ` oleh ${item.unitAckByName}` : ''}
+                        {item.unitAckAt ? ` pada ${fmt(item.unitAckAt)}` : ''}
+                        {item.unitAckNote ? ` (${item.unitAckNote})` : ''}
+                      </span>
+                    ) : item.package.destinationUnit &&
+                      (item.positionAtOpen === 'DISPATCHED' || item.positionAtOpen === 'RECEIVED' || item.positionAtOpen === 'USED') ? (
+                      <span className="muted">Konfirmasi unit {item.package.destinationUnit.code}: belum dikonfirmasi</span>
+                    ) : null}
                     {item.note ? <span className="muted">Catatan: {item.note}</span> : null}
                   </span>
                   <Tag label={meta.label} tone={meta.tone} />

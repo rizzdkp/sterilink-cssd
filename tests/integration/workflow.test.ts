@@ -21,6 +21,7 @@ import {
   pullExpired,
   receiveTray,
   recordCleaning,
+  recordDeviceMaintenance,
   recordEvidence,
   recordInspection,
   recordLabelPrint,
@@ -361,6 +362,13 @@ describe('T06: lingkup unit dan peran', () => {
     await setDeviceStatus(admin, { deviceId: id, status: 'OUT_OF_SERVICE', reason: 'Kalibrasi tertunda' });
     const pack = await packageFromNewTray();
     await expectDomainError(createLoad(machine, { deviceId: id, packageCodes: [pack] }), 'CSSD_DEVICE_UNAVAILABLE');
+    // Kembali layak pakai butuh catatan pemeliharaan dan kualifikasi ulang (issue #36, diuji di bowie-dick.test.ts).
+    await recordDeviceMaintenance(admin, {
+      deviceId: id,
+      workDone: 'Kalibrasi sensor',
+      qualificationCycles: 1,
+      qualificationOutcome: 'PASS',
+    });
     await setDeviceStatus(admin, { deviceId: id, status: 'ACTIVE', reason: 'Kalibrasi selesai' });
   });
 });

@@ -63,7 +63,7 @@ const ITEMS: Record<NavKey, { label: string; href: string; icon: Icon; match: (p
 };
 
 /** Menu hanya memuat layar yang boleh dibuka peran saat ini. */
-export function NavList({ keys }: { keys: NavKey[] }) {
+export function NavList({ keys, badges }: { keys: NavKey[]; badges?: Partial<Record<NavKey, number>> }) {
   const pathname = usePathname();
   return (
     <ul className="nav__list">
@@ -71,6 +71,7 @@ export function NavList({ keys }: { keys: NavKey[] }) {
         const item = ITEMS[key];
         const active = item.match(pathname);
         const ItemIcon = item.icon;
+        const badgeCount = badges?.[key] ?? 0;
         return (
           <li key={key}>
             <Link
@@ -79,7 +80,12 @@ export function NavList({ keys }: { keys: NavKey[] }) {
               aria-current={active ? 'page' : undefined}
             >
               <ItemIcon aria-hidden size={20} weight={active ? 'fill' : 'regular'} />
-              {item.label}
+              <span>{item.label}</span>
+              {badgeCount > 0 ? (
+                <span className="nav__badge num" aria-label={`${badgeCount} belum dikonfirmasi`}>
+                  {badgeCount}
+                </span>
+              ) : null}
             </Link>
           </li>
         );

@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { EvidenceKind } from '@/generated/prisma/enums';
+import type { EvidenceKind, RecallUnitAckStatus } from '@/generated/prisma/enums';
 import {
   createAccount,
   installFacility,
@@ -23,24 +23,27 @@ import { fromFacilityLocal } from './time';
 import {
   DomainError,
   acknowledgePackage,
+  acknowledgeRecallItem,
   cancelLoad,
   cancelRequest,
   closeManifestLine,
   closeRecall,
   completeCycle,
   createLoad,
-  createReturnManifest,
   createPackage,
   createRequest,
+  createReturnManifest,
   createTray,
   decideQuality,
   dispatchPackages,
   movePackages,
   openRecall,
   pullExpired,
-  receiveTray,
   receiveManifestLine,
+  receiveTray,
+  recordBowieDickTest,
   recordCleaning,
+  recordDeviceMaintenance,
   recordEvidence,
   recordInspection,
   recordLabelPrint,
@@ -52,6 +55,7 @@ import {
   updateRecallItem,
   type Decision,
   type InspectionLineInput,
+  type ManifestLineInput,
 } from './workflow';
 
 export interface ActionResult {
@@ -234,7 +238,9 @@ export const resetPasswordAction: Action = async (_previous, form) =>
 
 export const saveFacilityAction: Action = async (_previous, form) =>
   run(async (actor) => {
-    await saveFacility(actor, { name: text(form, 'name'), timeZone: text(form, 'timeZone') });
+    const rawWarning = text(form, 'expiryWarningDays');
+    const expiryWarningDays = rawWarning === '' ? null : int(form, 'expiryWarningDays');
+    await saveFacility(actor, { name: text(form, 'name'), timeZone: text(form, 'timeZone'), expiryWarningDays });
     return 'Data fasilitas disimpan.';
   });
 
@@ -252,7 +258,13 @@ export const saveLocationAction: Action = async (_previous, form) =>
   run(async (actor) => `Rak ${await saveLocation(actor, saveable(form))} disimpan.`);
 
 export const saveDeviceAction: Action = async (_previous, form) =>
-  run(async (actor) => `Mesin ${await saveDevice(actor, { ...saveable(form), method: text(form, 'method') })} disimpan.`);
+  run(async (actor) => {
+    // Penanda Bowie-Dick dikirim sebagai "true"/"false". Form yang tidak memuatnya tidak mengubah nilai tersimpan.
+    const requiresBowieDick = form.has('requiresBowieDick')
+      ? oneOf(text(form, 'requiresBowieDick'), ['true', 'false'] as const) === 'true'
+      : undefined;
+    return `Mesin ${await saveDevice(actor, { ...saveable(form), method: text(form, 'method'), requiresBowieDick })} disimpan.`;
+  });
 
 export const saveSetAction: Action = async (_previous, form) =>
   run(async (actor) => {
@@ -287,6 +299,36 @@ export const deviceStatusAction: Action = async (_previous, form) =>
     return status === 'ACTIVE' ? 'Mesin ditandai layak pakai.' : 'Mesin ditandai tidak layak pakai.';
   });
 
+export const bowieDickAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const outcome = oneOf(text(form, 'outcome'), ['PASS', 'FAIL'] as const);
+    await recordBowieDickTest(actor, {
+      deviceId: text(form, 'deviceId'),
+      outcome,
+      note: text(form, 'note'),
+      occurredAt: occurredAt(form, actor),
+      backdateReason: text(form, 'backdateReason'),
+    });
+    return outcome === 'PASS'
+      ? 'Uji Bowie-Dick lulus dicatat. Mesin boleh memulai siklus hari ini.'
+      : 'Uji Bowie-Dick gagal dicatat. Mesin tidak boleh dipakai sampai uji ulang lulus.';
+  });
+
+export const deviceMaintenanceAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const outcome = oneOf(text(form, 'qualificationOutcome'), ['PASS', 'FAIL'] as const);
+    await recordDeviceMaintenance(actor, {
+      deviceId: text(form, 'deviceId'),
+      workDone: text(form, 'workDone'),
+      qualificationCycles: int(form, 'qualificationCycles'),
+      qualificationOutcome: outcome,
+      note: text(form, 'note'),
+    });
+    return outcome === 'PASS'
+      ? 'Pemeliharaan dicatat dengan kualifikasi ulang lulus. Mesin bisa ditandai layak pakai.'
+      : 'Pemeliharaan dicatat dengan kualifikasi ulang gagal. Mesin tetap tidak layak pakai.';
+  });
+
 export const createTrayAction: Action = async (_previous, form) =>
   run(async (actor) => {
     const created = await createTray(actor, {
@@ -301,6 +343,61 @@ export const updateTrayAction: Action = async (_previous, form) =>
   run(async (actor) => {
     await updateTray(actor, { trayId: text(form, 'trayId'), homeUnitId: text(form, 'homeUnitId'), active: flag(form, 'active') });
     return 'Tray diperbarui.';
+  });
+
+// ---------- Manifest retur ----------
+
+/**
+ * Baris manifest dari form: pasangan `trayCode[]` dan `declaredCount[]` dengan urutan yang sama.
+ * Baris yang dua-duanya kosong dilewati, supaya layar boleh menyediakan baris cadangan.
+ */
+function manifestLines(form: FormData): ManifestLineInput[] {
+  const trayCodes = form.getAll('trayCode').map((value) => String(value).trim());
+  const counts = form.getAll('declaredCount').map((value) => String(value).trim());
+  if (trayCodes.length !== counts.length) throw new DomainError('CSSD_VALIDATION', 'Isian manifest tidak lengkap. Muat ulang halaman.');
+  const lines: ManifestLineInput[] = [];
+  trayCodes.forEach((raw, index) => {
+    const count = counts[index] ?? '';
+    if (!raw && !count) return;
+    const trayCode = normalizeScanCode(raw);
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', `Kode tray pada baris ${index + 1} kosong atau tidak valid.`);
+    if (!/^\d+$/.test(count)) throw new DomainError('CSSD_VALIDATION', `Isi jumlah komponen tray ${trayCode} dengan angka.`);
+    lines.push({ trayCode, declaredCount: Number(count) });
+  });
+  return lines;
+}
+
+export const createReturnManifestAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const lines = manifestLines(form);
+    const created = await createReturnManifest(actor, { lines, note: text(form, 'note') });
+    return `Manifest ${created.code} dikirim ke CSSD dengan ${lines.length} tray.`;
+  });
+
+export const receiveManifestLineAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const manifestCode = text(form, 'manifestCode');
+    const trayCode = normalizeScanCode(text(form, 'trayCode'));
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pindai atau ketik kode tray.');
+    const created = await receiveManifestLine(actor, {
+      manifestCode,
+      trayCode,
+      actualCount: int(form, 'actualCount'),
+      conditionNote: text(form, 'conditionNote'),
+      occurredAt: occurredAt(form, actor),
+      backdateReason: text(form, 'backdateReason'),
+      expectedVersion: int(form, 'version'),
+    });
+    return `Tray ${trayCode} dari manifest ${manifestCode} diterima sebagai kasus ${created.code}.`;
+  });
+
+export const closeManifestLineAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const manifestCode = text(form, 'manifestCode');
+    const trayCode = normalizeScanCode(text(form, 'trayCode'));
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pilih tray yang tidak tiba.');
+    await closeManifestLine(actor, { manifestCode, trayCode, note: text(form, 'note'), expectedVersion: int(form, 'version') });
+    return `Tray ${trayCode} di manifest ${manifestCode} dicatat tidak tiba.`;
   });
 
 // ---------- Penerimaan sampai paket ----------
@@ -318,47 +415,6 @@ export const receiveTrayAction: Action = async (_previous, form) =>
       backdateReason: text(form, 'backdateReason'),
     });
     return `Tray ${trayCode} diterima sebagai kasus ${created.code}.`;
-  });
-
-// ---------- Manifest retur dari unit ----------
-
-export const createManifestAction: Action = async (_previous, form) =>
-  run(async (actor) => {
-    const trayCodes = form
-      .getAll('trayCode')
-      .map((value) => normalizeScanCode(String(value)))
-      .filter(Boolean) as string[];
-    const created = await createReturnManifest(actor, {
-      lines: trayCodes.map((trayCode) => ({ trayCode, declaredCount: int(form, `declared-${trayCode}`) })),
-      note: text(form, 'note'),
-    });
-    return `Manifest ${created.code} dibuat berisi ${trayCodes.length} tray. CSSD menerima tray per baris.`;
-  });
-
-export const receiveManifestAction: Action = async (_previous, form) =>
-  run(async (actor) => {
-    const manifestCode = text(form, 'manifestCode');
-    const trayCode = normalizeScanCode(text(form, 'trayCode'));
-    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pilih tray yang diterima.');
-    const created = await receiveManifestLine(actor, {
-      manifestCode,
-      trayCode,
-      actualCount: int(form, 'actualCount'),
-      conditionNote: text(form, 'conditionNote'),
-      occurredAt: occurredAt(form, actor),
-      backdateReason: text(form, 'backdateReason'),
-      expectedVersion: int(form, 'version'),
-    });
-    return `Tray ${trayCode} diterima sebagai kasus ${created.code}.`;
-  });
-
-export const closeManifestAction: Action = async (_previous, form) =>
-  run(async (actor) => {
-    const manifestCode = text(form, 'manifestCode');
-    const trayCode = normalizeScanCode(text(form, 'trayCode'));
-    if (!trayCode) throw new DomainError('CSSD_VALIDATION', 'Pilih tray yang tidak tiba.');
-    await closeManifestLine(actor, { manifestCode, trayCode, note: text(form, 'note'), expectedVersion: int(form, 'version') });
-    return `Tray ${trayCode} ditutup sebagai tidak tiba di manifest ${manifestCode}.`;
   });
 
 export const cleaningAction: Action = async (_previous, form) =>
@@ -546,6 +602,22 @@ export const recallItemAction: Action = async (_previous, form) =>
     const packageCode = text(form, 'packageCode');
     await updateRecallItem(actor, { recallCode: text(form, 'recallCode'), packageCode, status, note: text(form, 'note') });
     return `Tindak lanjut paket ${packageCode} disimpan.`;
+  });
+
+export const acknowledgeRecallUnitAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const action = oneOf(text(form, 'action'), ['QUARANTINED', 'RETURNED'] as const) as RecallUnitAckStatus;
+    const packageCode = text(form, 'packageCode');
+    await acknowledgeRecallItem(actor, {
+      recallCode: text(form, 'recallCode'),
+      packageCode,
+      action,
+      note: text(form, 'note'),
+      expectedVersion: int(form, 'version'),
+    });
+    return action === 'QUARANTINED'
+      ? `Konfirmasi karantina paket ${packageCode} disimpan.`
+      : `Konfirmasi pengembalian paket ${packageCode} disimpan.`;
   });
 
 export const closeRecallAction: Action = async (_previous, form) =>

@@ -95,6 +95,19 @@ a.nav__item:hover {
   font-weight: 500;
 }
 
+.nav__badge {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--hold-bg);
+  color: var(--hold-fg);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 .facility {
   display: flex;
   align-items: center;

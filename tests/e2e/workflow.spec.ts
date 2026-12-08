@@ -143,7 +143,31 @@ test('supervisor menelusuri, membuka recall, menindaklanjuti dan menutupnya', as
   await page.getByRole('button', { name: 'Buka recall dan blokir paket' }).click();
   recallCode = await codeFrom(page, /Recall (RC-\d+) dibuka/);
 
+  // Unit OK melihat penanda di navigasi, membuka layar Recall, dan mengonfirmasi karantina; unit VK tidak melihatnya.
+  await loginAs(context, 'UNIT');
+  await page.goto('/cssd/distributions');
+  const recallNav = page.locator('.nav--desktop').getByRole('link', { name: /Recall/ });
+  await expect(recallNav).toContainText('1');
+  await recallNav.click();
+  await expect(page).toHaveURL(/\/cssd\/recalls$/);
+  await expectAccessible(page);
+  const unitCard = page.getByRole('region', { name: new RegExp(`Recall ${recallCode}`) });
+  await expect(unitCard).toContainText(packageCode);
+  await expect(unitCard).toContainText('Hasil BI terlambat tidak memenuhi');
+  await unitCard.getByLabel('Catatan unit (opsional, tanpa identitas pasien)').fill('Dipisahkan di lemari karantina OK');
+  await unitCard.getByRole('button', { name: 'Sudah dikarantina' }).click();
+  await expectSaved(page, `Konfirmasi karantina paket ${packageCode} disimpan.`);
+  await expect(page.locator('.nav--desktop .nav__badge')).toHaveCount(0);
+
+  await loginAs(context, 'UNIT_VK');
+  await page.goto('/cssd/recalls');
+  await expect(page.getByText('Tidak ada recall terbuka yang mengenai paket di unit Anda.')).toBeVisible();
+  await expect(page.getByText(recallCode)).toHaveCount(0);
+
+  // Supervisor melihat konfirmasi unit di layar recall CSSD, lalu menyelesaikan tindak lanjut dan menutup dengan CAPA.
+  await loginAs(context, 'SUPERVISOR');
   await page.goto(`/cssd/recalls/${recallCode}`);
+  await expect(page.getByText(/Konfirmasi unit: Sudah dikarantina oleh Petugas Unit OK Latihan/)).toBeVisible();
   await page.getByRole('button', { name: 'Sudah digunakan' }).click();
   await expect(rejection(page)).toContainText('Tulis tindak lanjut');
   await page.getByLabel('Catatan (wajib selain ditarik)').fill('Eskalasi ke PPI untuk penilaian pasien');

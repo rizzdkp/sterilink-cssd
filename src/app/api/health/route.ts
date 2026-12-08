@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(): Promise<Response> {
   const health = await getHealthStatus();
   return NextResponse.json(health, {
-    status: health.database === 'ok' ? 200 : 503,
+    status: health.status === 'ok' ? 200 : 503,
     headers: { 'cache-control': 'no-store' },
   });
 }
