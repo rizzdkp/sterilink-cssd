@@ -38,7 +38,10 @@ test('petugas unit membuat manifest retur berisi tray kotor', async ({ page, con
 
 test('operator penerimaan menerima tray dari manifest, selisih wajib catatan', async ({ page, context }) => {
   await loginAs(context, 'RECEIVING');
-  await page.goto('/cssd/manifests');
+  // Operator penerimaan harus bisa sampai ke manifest lewat menu, seperti naskah UAT 5.3.
+  await page.goto('/cssd/receiving');
+  await page.locator('.nav--desktop').getByRole('link', { name: 'Manifest Retur' }).click();
+  await expect(page).toHaveURL(/\/cssd\/manifests$/);
   await expectAccessible(page);
 
   const manifest = page.locator('.case-row').filter({ hasText: manifestCode }).first();
