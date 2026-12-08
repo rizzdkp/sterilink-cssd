@@ -365,17 +365,58 @@ model Tray {
 }
 
 model Device {
-  id         String              @id @default(uuid())
-  facilityId String
-  facility   Facility            @relation(fields: [facilityId], references: [id])
-  code       String
-  name       String
-  method     SterilizationMethod
-  status     DeviceStatus        @default(ACTIVE)
-  active     Boolean             @default(true)
-  loads      Load[]
+  id                String              @id @default(uuid())
+  facilityId        String
+  facility          Facility            @relation(fields: [facilityId], references: [id])
+  code              String
+  name              String
+  method            SterilizationMethod
+  status            DeviceStatus        @default(ACTIVE)
+  // Waktu mesin terakhir berganti menjadi tidak layak pakai; pemeliharaan untuk gangguan itu menunjuk waktu ini.
+  statusChangedAt   DateTime?
+  // Ditandai rumah sakit sesuai SOP: wajib uji Bowie-Dick lulus pada hari itu sebelum memulai siklus.
+  requiresBowieDick Boolean             @default(false)
+  active            Boolean             @default(true)
+  loads             Load[]
+  bowieDickTests    BowieDickTest[]
+  maintenances      DeviceMaintenance[]
 
   @@unique([facilityId, code])
+}
+
+// Uji pembuangan udara harian autoklaf uap pravakum.
+model BowieDickTest {
+  id             String      @id @default(uuid())
+  facilityId     String
+  deviceId       String
+  device         Device      @relation(fields: [deviceId], references: [id])
+  outcome        StepOutcome
+  occurredAt     DateTime
+  backdateReason String?
+  note           String?
+  recordedBy     String
+  recordedAt     DateTime    @default(now())
+
+  @@index([deviceId, occurredAt])
+}
+
+// Pemeliharaan dan kualifikasi ulang sebelum mesin kembali layak pakai.
+model DeviceMaintenance {
+  id                   String      @id @default(uuid())
+  facilityId           String
+  deviceId             String
+  device               Device      @relation(fields: [deviceId], references: [id])
+  // Gangguan yang ditangani: Device.statusChangedAt saat pemeliharaan dicatat.
+  outageStartedAt      DateTime?
+  workDone             String
+  // Jumlah siklus kualifikasi menurut SOP rumah sakit, diisi petugas.
+  qualificationCycles  Int
+  qualificationOutcome StepOutcome
+  note                 String?
+  recordedBy           String
+  recordedAt           DateTime    @default(now())
+
+  @@index([deviceId, recordedAt])
 }
 
 model Location {

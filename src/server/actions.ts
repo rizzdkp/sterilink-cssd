@@ -40,7 +40,9 @@ import {
   pullExpired,
   receiveManifestLine,
   receiveTray,
+  recordBowieDickTest,
   recordCleaning,
+  recordDeviceMaintenance,
   recordEvidence,
   recordInspection,
   recordLabelPrint,
@@ -253,7 +255,13 @@ export const saveLocationAction: Action = async (_previous, form) =>
   run(async (actor) => `Rak ${await saveLocation(actor, saveable(form))} disimpan.`);
 
 export const saveDeviceAction: Action = async (_previous, form) =>
-  run(async (actor) => `Mesin ${await saveDevice(actor, { ...saveable(form), method: text(form, 'method') })} disimpan.`);
+  run(async (actor) => {
+    // Penanda Bowie-Dick dikirim sebagai "true"/"false". Form yang tidak memuatnya tidak mengubah nilai tersimpan.
+    const requiresBowieDick = form.has('requiresBowieDick')
+      ? oneOf(text(form, 'requiresBowieDick'), ['true', 'false'] as const) === 'true'
+      : undefined;
+    return `Mesin ${await saveDevice(actor, { ...saveable(form), method: text(form, 'method'), requiresBowieDick })} disimpan.`;
+  });
 
 export const saveSetAction: Action = async (_previous, form) =>
   run(async (actor) => {
@@ -286,6 +294,36 @@ export const deviceStatusAction: Action = async (_previous, form) =>
     const status = oneOf(text(form, 'status'), ['ACTIVE', 'OUT_OF_SERVICE'] as const);
     await setDeviceStatus(actor, { deviceId: text(form, 'deviceId'), status, reason: text(form, 'reason') });
     return status === 'ACTIVE' ? 'Mesin ditandai layak pakai.' : 'Mesin ditandai tidak layak pakai.';
+  });
+
+export const bowieDickAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const outcome = oneOf(text(form, 'outcome'), ['PASS', 'FAIL'] as const);
+    await recordBowieDickTest(actor, {
+      deviceId: text(form, 'deviceId'),
+      outcome,
+      note: text(form, 'note'),
+      occurredAt: occurredAt(form, actor),
+      backdateReason: text(form, 'backdateReason'),
+    });
+    return outcome === 'PASS'
+      ? 'Uji Bowie-Dick lulus dicatat. Mesin boleh memulai siklus hari ini.'
+      : 'Uji Bowie-Dick gagal dicatat. Mesin tidak boleh dipakai sampai uji ulang lulus.';
+  });
+
+export const deviceMaintenanceAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const outcome = oneOf(text(form, 'qualificationOutcome'), ['PASS', 'FAIL'] as const);
+    await recordDeviceMaintenance(actor, {
+      deviceId: text(form, 'deviceId'),
+      workDone: text(form, 'workDone'),
+      qualificationCycles: int(form, 'qualificationCycles'),
+      qualificationOutcome: outcome,
+      note: text(form, 'note'),
+    });
+    return outcome === 'PASS'
+      ? 'Pemeliharaan dicatat dengan kualifikasi ulang lulus. Mesin bisa ditandai layak pakai.'
+      : 'Pemeliharaan dicatat dengan kualifikasi ulang gagal. Mesin tetap tidak layak pakai.';
   });
 
 export const createTrayAction: Action = async (_previous, form) =>

@@ -84,7 +84,11 @@ export async function saveLocation(actor: Actor, input: Saveable) {
   return locationCode;
 }
 
-export async function saveDevice(actor: Actor, input: Saveable & { method: string }) {
+/**
+ * Simpan mesin. `requiresBowieDick` diisi rumah sakit sesuai SOP; bila tidak disebut, nilai
+ * yang tersimpan tidak berubah (mesin baru: tidak wajib). Penanda hanya untuk mesin uap.
+ */
+export async function saveDevice(actor: Actor, input: Saveable & { method: string; requiresBowieDick?: boolean }) {
   requireCapability(actor, 'master:manage');
   const deviceCode = code(input.code, 'mesin');
   const name = text(input.name, 2, 80, 'Nama mesin 2 sampai 80 karakter.');
@@ -92,18 +96,32 @@ export async function saveDevice(actor: Actor, input: Saveable & { method: strin
   await prisma.$transaction(async (tx) => {
     const clash = await tx.device.findUnique({ where: { facilityId_code: { facilityId: actor.facilityId, code: deviceCode } } });
     if (clash && clash.id !== input.id) throw new DomainError('CSSD_INVALID_STATE', `Kode mesin ${deviceCode} sudah dipakai.`);
-    if (input.id) {
-      const found = await tx.device.findFirst({ where: { id: input.id, facilityId: actor.facilityId } });
-      if (!found) throw new DomainError('CSSD_NOT_FOUND', 'Mesin tidak ditemukan.');
+    const found = input.id ? await tx.device.findFirst({ where: { id: input.id, facilityId: actor.facilityId } }) : null;
+    if (input.id && !found) throw new DomainError('CSSD_NOT_FOUND', 'Mesin tidak ditemukan.');
+    const requiresBowieDick = input.requiresBowieDick ?? found?.requiresBowieDick ?? false;
+    if (requiresBowieDick && deviceMethod !== 'STEAM') {
+      throw new DomainError('CSSD_VALIDATION', 'Uji Bowie-Dick harian hanya untuk mesin uap. Lepas penandanya atau pilih metode uap.');
+    }
+    const bowieDick = requiresBowieDick ? ', wajib uji Bowie-Dick harian' : '';
+    if (found) {
       const busy = await tx.load.count({ where: { deviceId: found.id, processStatus: { in: ['LOADED', 'RUNNING'] } } });
       if (busy > 0 && (found.method !== deviceMethod || !input.active)) {
         throw new DomainError('CSSD_INVALID_STATE', `Mesin ${found.code} sedang dipakai muatan. Selesaikan muatannya lebih dulu.`);
       }
-      await tx.device.update({ where: { id: found.id }, data: { code: deviceCode, name, method: deviceMethod, active: input.active } });
-      await audit(tx, actor, 'Mesin diubah', 'DEVICE', deviceCode, [], `${name}${input.active ? '' : ', dinonaktifkan'}.`);
+      await tx.device.update({
+        where: { id: found.id },
+        data: { code: deviceCode, name, method: deviceMethod, active: input.active, requiresBowieDick },
+      });
+      const flagChange =
+        found.requiresBowieDick === requiresBowieDick
+          ? ''
+          : requiresBowieDick
+            ? ', kini wajib uji Bowie-Dick harian'
+            : ', tidak lagi wajib uji Bowie-Dick harian';
+      await audit(tx, actor, 'Mesin diubah', 'DEVICE', deviceCode, [], `${name}${input.active ? '' : ', dinonaktifkan'}${flagChange}.`);
     } else {
-      await tx.device.create({ data: { facilityId: actor.facilityId, code: deviceCode, name, method: deviceMethod } });
-      await audit(tx, actor, 'Mesin ditambahkan', 'DEVICE', deviceCode, [], name);
+      await tx.device.create({ data: { facilityId: actor.facilityId, code: deviceCode, name, method: deviceMethod, requiresBowieDick } });
+      await audit(tx, actor, 'Mesin ditambahkan', 'DEVICE', deviceCode, [], `${name}${bowieDick}.`);
     }
   });
   return deviceCode;
