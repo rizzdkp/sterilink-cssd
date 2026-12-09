@@ -101,9 +101,12 @@ Semua opsional. Isi lewat variabel lingkungan layanan.
 ## Backup dan pemulihan
 
 - Backup harian dibuat otomatis oleh aplikasi (`VACUUM INTO`, aman saat aplikasi berjalan) dan disimpan 14 hari.
+- Setiap backup harian otomatis langsung menjalani uji restore pada salinan sementara di luar folder backup (`restoreTestBackup`): memeriksa keberadaan migrasi terakhir, keterbacaan tabel inti (`Facility`, `User`), serta keutuhan rantai hash audit tanpa menyentuh berkas backup asli maupun database aktif.
 - Admin bisa membuat dan mengunduh backup kapan saja dari **Master, Backup**. Setiap unduhan tercatat di audit.
 - Untuk jadwal dari luar aplikasi (Task Scheduler atau cron): `pnpm backup`.
-- Langkah pemulihan tertulis di halaman Backup. Uji pemulihan ke server terpisah sebelum go-live.
+- Untuk menjalankan uji restore secara manual oleh TI: `pnpm backup:restore-test` (atau `pnpm backup:restore-test <nama-berkas.db>`).
+- Endpoint `GET /api/health` memantau umur backup terverifikasi (`backupAgeHours`) dan umur uji restore terakhir yang lulus (`restoreTestAgeHours`), serta membalas `503` (`degraded`) bila uji restore gagal atau lebih tua dari 26 jam.
+- Langkah pemulihan tertulis di halaman Backup. Uji restore otomatis hanya memeriksa kelayakan berkas salinan; uji pemulihan nyata ke server cadangan sebelum go-live dan secara berkala tetap menjadi tugas TI rumah sakit (P-17).
 
 ## Keamanan
 
