@@ -641,11 +641,49 @@ export async function buildExport(
     requireCapability(actor, 'audit:read');
     const events = await prisma.auditEvent.findMany({
       where: { facilityId, occurredAt: inPeriod, ...(filter.code ? { related: { contains: ` ${filter.code} ` } } : {}) },
-      orderBy: { occurredAt: 'asc' },
+      orderBy: [{ seq: 'asc' }, { occurredAt: 'asc' }, { id: 'asc' }],
       take: 50_000,
     });
-    header = ['waktu_utc', 'kejadian', 'kode', 'pelaku', 'peran', 'keterangan'];
-    rows = events.map((event) => [event.occurredAt, event.action, event.entityCode, event.actorName, event.actorRole, event.detail ?? '']);
+    // Baris sebelum rantai diurutkan kronologis di awal, lalu baris berantai berurutan menurut seq.
+    events.sort((a, b) => {
+      const aChained = a.hash !== null && a.seq !== null;
+      const bChained = b.hash !== null && b.seq !== null;
+      if (aChained !== bChained) return aChained ? 1 : -1;
+      if (aChained && bChained) return a.seq! - b.seq!;
+      return a.occurredAt.getTime() - b.occurredAt.getTime() || a.id.localeCompare(b.id);
+    });
+    header = [
+      'waktu_utc',
+      'kejadian',
+      'kode',
+      'pelaku',
+      'peran',
+      'keterangan',
+      'status_rantai',
+      'seq',
+      'prev_hash',
+      'hash',
+      'facility_id',
+      'actor_id',
+      'entity_type',
+      'related',
+    ];
+    rows = events.map((event) => [
+      event.occurredAt,
+      event.action,
+      event.entityCode,
+      event.actorName,
+      event.actorRole,
+      event.detail ?? '',
+      event.hash !== null && event.seq !== null ? 'berantai' : 'sebelum rantai',
+      event.seq ?? '',
+      event.prevHash ?? '',
+      event.hash ?? '',
+      event.facilityId,
+      event.actorId,
+      event.entityType,
+      event.related,
+    ]);
   }
 
   // Ekspor data keluar dari aplikasi: dicatat siapa, apa, periode dan jumlah baris.
