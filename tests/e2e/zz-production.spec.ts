@@ -393,7 +393,7 @@ test('endpoint kesehatan terbuka tanpa sesi dan rute lain tetap terlindungi', as
   expect([200, 503]).toContain(healthResponse.status());
   const body = (await healthResponse.json()) as Record<string, unknown>;
   expect(['ok', 'degraded']).toContain(body.status);
-  expect(Object.keys(body).sort()).toEqual(['backupAgeHours', 'database', 'status']);
+  expect(Object.keys(body).sort()).toEqual(['backupAgeHours', 'database', 'restoreTestAgeHours', 'status']);
 
   const protectedApi = await context.request.get('/api/v1/cssd/queue');
   expect(protectedApi.status()).toBe(401);
