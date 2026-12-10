@@ -152,6 +152,7 @@ export function expectedComponents(components: { quantity: number }[]) {
 
 interface ReceiveInput {
   trayCode: string;
+  // Kosong: unit asal diambil dari riwayat tray.
   originUnitId: string;
   actualCount: number;
   conditionNote?: string;
@@ -174,8 +175,23 @@ export async function receiveTray(actor: Actor, input: ReceiveInput) {
         `Tray ${input.trayCode} tercantum di manifest retur ${listed.manifest.code}. Terima lewat manifest itu.`,
       );
     }
-    return openCase(tx, actor, input, when);
+    // Unit asal boleh dikosongkan: diambil dari riwayat tray, sama seperti saat unit membuat manifest.
+    const originUnitId = input.originUnitId || (await inferTrayUnit(tx, actor.facilityId, input.trayCode));
+    return openCase(tx, actor, { ...input, originUnitId }, when);
   });
+}
+
+/**
+ * Unit tempat tray berada sekarang: unit penerima paket terakhirnya, atau unit
+ * pemiliknya bila belum pernah dikirim. Kosong bila tray tidak dikenal.
+ */
+async function inferTrayUnit(tx: Tx, facilityId: string, trayCode: string): Promise<string> {
+  const tray = await tx.tray.findUnique({
+    where: { facilityId_code: { facilityId, code: trayCode } },
+    include: { packages: { where: { position: { in: ['RECEIVED', 'USED'] } }, orderBy: { createdAt: 'desc' }, take: 1 } },
+  });
+  if (!tray) return '';
+  return tray.packages[0]?.destinationUnitId ?? tray.homeUnitId;
 }
 
 /**
@@ -249,6 +265,7 @@ async function openCase(
       receivedAt: when.at,
       backdateReason: when.reason,
     },
+    include: { originUnit: true },
   });
   await audit(
     tx,
@@ -280,7 +297,7 @@ export async function createReturnManifest(actor: Actor, input: { lines: Manifes
   requireCapability(actor, 'manifest:create');
   const unitId = actor.unitId;
   if (!unitId) throw new DomainError('CSSD_FORBIDDEN', 'Akun Anda belum diikat ke unit.');
-  if (input.lines.length === 0) throw new DomainError('CSSD_VALIDATION', 'Isi minimal satu tray yang dikembalikan.');
+  if (input.lines.length === 0) throw new DomainError('CSSD_VALIDATION', 'Centang minimal satu tray yang dikirim ke CSSD.');
   if (input.lines.length > MAX_MANIFEST_LINES) {
     throw new DomainError('CSSD_VALIDATION', `Maksimal ${MAX_MANIFEST_LINES} tray per manifest. Pecah menjadi beberapa manifest.`);
   }

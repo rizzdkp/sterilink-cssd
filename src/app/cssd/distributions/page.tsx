@@ -32,8 +32,8 @@ export default async function DistributionsPage({ searchParams }: { searchParams
     <>
       <PageHeader
         actor={actor}
-        crumbs={['SIMRS', 'CSSD', 'Distribusi']}
-        title="Distribusi"
+        crumbs={['SIMRS', 'CSSD', canAck ? 'Terima paket' : 'Distribusi']}
+        title={canAck ? 'Terima paket' : 'Distribusi'}
         description={
           canAck
             ? 'Konfirmasi setiap paket yang tiba di unit Anda, lalu catat penggunaannya.'
@@ -79,6 +79,7 @@ export default async function DistributionsPage({ searchParams }: { searchParams
               <ActionForm action={reserveStockAction}>
                 <input type="hidden" name="requestCode" value={selectedRequest.code} />
                 <input type="hidden" name="version" value={selectedRequest.version} />
+                <input type="hidden" name="destinationUnitId" value={selectedRequest.unitId} />
                 <PackagePicker
                   legend={`Paket ${selectedRequest.setTemplate.name} yang bisa direservasi`}
                   columns={['Rak', 'Batch']}
@@ -89,6 +90,9 @@ export default async function DistributionsPage({ searchParams }: { searchParams
                   }))}
                 />
                 <div className="form-actions">
+                  <SubmitButton name="then" value="dispatch">
+                    Reservasi dan kirim ke unit {selectedRequest.unit.code}
+                  </SubmitButton>
                   <SubmitButton variant="secondary">Reservasi paket terpilih</SubmitButton>
                 </div>
               </ActionForm>
@@ -136,6 +140,8 @@ export default async function DistributionsPage({ searchParams }: { searchParams
                     code: item.code,
                     setName: item.setTemplate?.name ?? '-',
                     details: [item.location?.name ?? 'Belum ditempatkan', item.load?.code ?? '-'],
+                    // Paket hasil reservasi permintaan ini sudah dipilih; tinggal kirim.
+                    checked: selectedRequest !== null,
                   }))}
                 />
                 <div className="form-actions">
@@ -151,7 +157,15 @@ export default async function DistributionsPage({ searchParams }: { searchParams
             Serah terima {canAck ? 'untuk unit Anda' : 'terbaru'} ({handovers.length})
           </h2>
           {handovers.length === 0 ? (
-            <p className="muted">Belum ada serah terima{canAck ? ' untuk unit Anda' : ''}.</p>
+            <p className="muted">
+              Belum ada serah terima{canAck ? ' untuk unit Anda' : ''}.
+              {canAck ? (
+                <>
+                  {' '}
+                  Paket muncul di sini setelah CSSD mengirim. <Link href="/cssd/requests">Minta set steril</Link>
+                </>
+              ) : null}
+            </p>
           ) : (
             <ul className="handover-list">
               {handovers.map((handover) => (

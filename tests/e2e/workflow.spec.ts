@@ -25,12 +25,15 @@ test('petugas unit OK meminta set', async ({ page, context }) => {
 
 test('operator penerimaan menerima tray dan mencatat dekontaminasi', async ({ page, context }) => {
   await loginAs(context, 'RECEIVING');
+  // Antrean membuka dengan daftar tugas stasiun ini, bukan ringkasan mutu.
+  await page.goto('/cssd');
+  await expect(page.getByRole('heading', { name: /^Tugas Anda di / })).toBeVisible();
   await page.goto('/cssd/receiving');
   await expectAccessible(page);
 
   // Jumlah berbeda tanpa catatan ditolak, dan isian tetap ada untuk dikoreksi.
+  // Unit asal dibiarkan otomatis: diambil dari riwayat tray.
   await page.getByLabel('Kode tray').fill('TR-0060');
-  await page.getByLabel('Unit asal').selectOption({ label: 'OK (Instalasi Bedah Sentral)' });
   await page.getByLabel('Jumlah komponen aktual').fill('14');
   await page.getByRole('button', { name: 'Catat penerimaan' }).click();
   await expect(rejection(page)).toContainText('berbeda dari harapan 15');
@@ -38,7 +41,7 @@ test('operator penerimaan menerima tray dan mencatat dekontaminasi', async ({ pa
 
   await page.getByLabel('Jumlah komponen aktual').fill('15');
   await page.getByRole('button', { name: 'Catat penerimaan' }).click();
-  expect(await codeFrom(page, /kasus (KS-\d+)/)).toBe('KS-0001');
+  expect(await codeFrom(page, /kasus (KS-\d+), asal unit OK\./)).toBe('KS-0001');
 
   await page.getByRole('button', { name: 'Dekontaminasi lulus' }).click();
   await expectSaved(page, 'lanjut ke inspeksi');
@@ -63,7 +66,8 @@ test('operator pengemasan menginspeksi per komponen, mengemas, dan mencetak labe
   await page.getByRole('button', { name: 'Buat paket' }).click();
   packageCode = await codeFrom(page, /Paket (PK-\d+) dibuat/);
 
-  await page.getByRole('link', { name: 'Cetak label' }).click();
+  // Pesan berhasil menautkan langsung ke label paket yang baru dibuat.
+  await page.getByRole('link', { name: `Cetak label ${packageCode}` }).click();
   await expect(page.getByRole('img', { name: `Barcode ${packageCode}` })).toBeVisible();
   await page.getByRole('button', { name: 'Cetak label' }).click();
   await expect(page.getByText('Sudah dicetak 1 kali.')).toBeVisible();
@@ -77,7 +81,8 @@ test('operator mesin menyusun muatan, menjalankan siklus, dan mencatat bukti', a
   await page.getByRole('button', { name: 'Susun muatan' }).click();
   batchCode = await codeFrom(page, /Muatan (BT-\d+) disusun/);
 
-  await page.getByRole('link', { name: batchCode }).click();
+  // Langkah berikutnya ada di halaman batch, jadi layar langsung pindah ke sana.
+  await expect(page).toHaveURL(new RegExp(`/cssd/batches/${batchCode}$`));
   await page.getByRole('button', { name: 'Mulai siklus' }).click();
   await expectSaved(page, 'Siklus dimulai.');
   await page.getByRole('button', { name: 'Catat siklus selesai' }).click();
@@ -105,17 +110,17 @@ test('reviewer tidak bisa melepas BT-0021 lalu melepas batch baru', async ({ pag
 
 test('petugas distribusi memenuhi permintaan unit dari stok', async ({ page, context }) => {
   await loginAs(context, 'WAREHOUSE');
-  await page.goto('/cssd/requests');
+  // Tugas di antrean membawa langsung ke daftar permintaan.
+  await page.goto('/cssd');
+  await page.getByRole('link', { name: /permintaan unit menunggu dipenuhi/ }).click();
+  await expect(page).toHaveURL(/\/cssd\/requests$/);
   await page.locator('.admin-row').filter({ hasText: requestCode }).getByRole('link', { name: 'Penuhi dari stok' }).click();
   await expect(page.getByRole('heading', { name: `Reservasi paket untuk ${requestCode}` })).toBeVisible();
   await page.getByRole('checkbox', { name: new RegExp(packageCode) }).check();
-  await page.getByRole('button', { name: 'Reservasi paket terpilih' }).click();
-  await expectSaved(page, /1 paket direservasi/);
-  await expect(page.getByText('Direservasi', { exact: true })).toBeVisible();
-  await page.getByRole('checkbox', { name: new RegExp(packageCode) }).check();
-  await page.getByRole('button', { name: 'Catat pengiriman' }).click();
-  await expectSaved(page, /Serah terima ST-\d+ dibuat/);
-  await page.goto('/cssd/requests');
+  // Satu klik: reservasi lalu kirim ke unit peminta.
+  await page.getByRole('button', { name: 'Reservasi dan kirim ke unit OK' }).click();
+  await expectSaved(page, new RegExp(`1 paket untuk ${requestCode} dikirim sebagai serah terima ST-\\d+`));
+  await expect(page).toHaveURL(/\/cssd\/requests$/);
   await expect(page.locator('.admin-row').filter({ hasText: requestCode })).toContainText('Terpenuhi');
   await expectAccessible(page);
 });

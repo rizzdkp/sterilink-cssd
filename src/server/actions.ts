@@ -63,7 +63,12 @@ export interface ActionResult {
   message: string;
   // Berubah tiap pengiriman, supaya pesan yang sama tetap diumumkan ulang.
   at: number;
+  // Langkah berikutnya dalam alur: tautan di pesan, atau pindah layar otomatis.
+  next?: { href: string; label: string };
+  redirectTo?: string;
 }
+
+type Done = string | { message: string; next?: { href: string; label: string }; redirectTo?: string };
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
 const int = (form: FormData, key: string) => {
@@ -92,15 +97,15 @@ function occurredAt(form: FormData, actor: Actor): Date | null {
  * Bungkus setiap aksi: pastikan sesi, jalankan aturan domain, terjemahkan
  * penolakan menjadi pesan yang bisa dibaca, lalu segarkan halaman CSSD.
  */
-async function run(work: (actor: Actor) => Promise<string>): Promise<ActionResult> {
+async function run(work: (actor: Actor) => Promise<Done>): Promise<ActionResult> {
   const at = Date.now();
   const actor = await getActor();
   if (!actor) return { status: 'error', message: 'Sesi Anda berakhir. Muat ulang halaman lalu masuk lagi.', at };
   if (actor.mustChangePassword) return { status: 'error', message: 'Ganti kata sandi awal Anda lebih dulu.', at };
   try {
-    const message = await work(actor);
+    const done = await work(actor);
     revalidatePath('/cssd', 'layout');
-    return { status: 'ok', message, at };
+    return typeof done === 'string' ? { status: 'ok', message: done, at } : { status: 'ok', at, ...done };
   } catch (error) {
     if (error instanceof DomainError) {
       // Konflik versi berarti layar sudah usang: segarkan supaya pengguna melihat keadaan terbaru.
@@ -351,19 +356,18 @@ export const updateTrayAction: Action = async (_previous, form) =>
  * Baris manifest dari form: pasangan `trayCode[]` dan `declaredCount[]` dengan urutan yang sama.
  * Baris yang dua-duanya kosong dilewati, supaya layar boleh menyediakan baris cadangan.
  */
+/** Tray yang dicentang, masing-masing dengan jumlah komponen di isian `declaredCount-<kode tray>`. */
 function manifestLines(form: FormData): ManifestLineInput[] {
-  const trayCodes = form.getAll('trayCode').map((value) => String(value).trim());
-  const counts = form.getAll('declaredCount').map((value) => String(value).trim());
-  if (trayCodes.length !== counts.length) throw new DomainError('CSSD_VALIDATION', 'Isian manifest tidak lengkap. Muat ulang halaman.');
   const lines: ManifestLineInput[] = [];
-  trayCodes.forEach((raw, index) => {
-    const count = counts[index] ?? '';
-    if (!raw && !count) return;
+  for (const value of form.getAll('trayCode')) {
+    const raw = String(value).trim();
+    if (!raw) continue;
     const trayCode = normalizeScanCode(raw);
-    if (!trayCode) throw new DomainError('CSSD_VALIDATION', `Kode tray pada baris ${index + 1} kosong atau tidak valid.`);
+    if (!trayCode) throw new DomainError('CSSD_VALIDATION', `Kode tray ${raw} tidak valid.`);
+    const count = String(form.get(`declaredCount-${raw}`) ?? '').trim();
     if (!/^\d+$/.test(count)) throw new DomainError('CSSD_VALIDATION', `Isi jumlah komponen tray ${trayCode} dengan angka.`);
     lines.push({ trayCode, declaredCount: Number(count) });
-  });
+  }
   return lines;
 }
 
@@ -414,7 +418,7 @@ export const receiveTrayAction: Action = async (_previous, form) =>
       occurredAt: occurredAt(form, actor),
       backdateReason: text(form, 'backdateReason'),
     });
-    return `Tray ${trayCode} diterima sebagai kasus ${created.code}.`;
+    return `Tray ${trayCode} diterima sebagai kasus ${created.code}, asal unit ${created.originUnit.code}.`;
   });
 
 export const cleaningAction: Action = async (_previous, form) =>
@@ -450,7 +454,10 @@ export const packAction: Action = async (_previous, form) =>
       materialLot: text(form, 'materialLot'),
       expectedVersion: int(form, 'version'),
     });
-    return `Paket ${created.code} dibuat. Cetak labelnya sebelum dimuat.`;
+    return {
+      message: `Paket ${created.code} dibuat. Cetak labelnya sebelum dimuat.`,
+      next: { href: `/cssd/packages/${created.code}/label`, label: `Cetak label ${created.code}` },
+    };
   });
 
 export async function recordLabelPrintAction(packageCode: string): Promise<ActionResult> {
@@ -465,7 +472,8 @@ export async function recordLabelPrintAction(packageCode: string): Promise<Actio
 export const createLoadAction: Action = async (_previous, form) =>
   run(async (actor) => {
     const created = await createLoad(actor, { deviceId: text(form, 'deviceId'), packageCodes: codes(form, 'packageCodes') });
-    return `Muatan ${created.code} disusun. Mulai siklus dari halaman batch.`;
+    // Langkah berikutnya (mulai siklus) ada di halaman batch, jadi langsung dibuka.
+    return { message: `Muatan ${created.code} disusun. Mulai siklusnya di sini.`, redirectTo: `/cssd/batches/${created.code}` };
   });
 
 export const loadTransitionAction: Action = async (_previous, form) =>
@@ -546,12 +554,17 @@ export const pullExpiredAction: Action = async () =>
 
 export const reserveStockAction: Action = async (_previous, form) =>
   run(async (actor) => {
-    const count = await reservePackages(actor, {
-      requestCode: text(form, 'requestCode'),
-      packageCodes: codes(form, 'packageCodes'),
-      expectedVersion: int(form, 'version'),
-    });
-    return `${count} paket direservasi untuk ${text(form, 'requestCode')}.`;
+    const requestCode = text(form, 'requestCode');
+    const packageCodes = codes(form, 'packageCodes');
+    const count = await reservePackages(actor, { requestCode, packageCodes, expectedVersion: int(form, 'version') });
+    if (text(form, 'then') !== 'dispatch') return `${count} paket direservasi untuk ${requestCode}.`;
+    // Satu klik untuk kasus umum: paket yang baru direservasi langsung dikirim ke unit peminta.
+    // Pemeriksaan pengiriman tetap penuh; bila ditolak, reservasi tetap ada dan terlihat di layar.
+    const created = await dispatchPackages(actor, { destinationUnitId: text(form, 'destinationUnitId'), packageCodes, requestCode });
+    return {
+      message: `${count} paket untuk ${requestCode} dikirim sebagai serah terima ${created.code}. Unit tujuan mengonfirmasi tiap paket.`,
+      redirectTo: '/cssd/requests',
+    };
   });
 
 export const releaseReservationAction: Action = async (_previous, form) =>

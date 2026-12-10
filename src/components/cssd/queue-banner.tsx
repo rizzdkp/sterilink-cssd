@@ -1,4 +1,7 @@
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr';
 import Image from 'next/image';
+import Link from 'next/link';
+import type { Task } from '@/server/pages';
 import type { QueueSummary } from '@/server/queue/service';
 
 // Kalimat ringkasan dirakit dari hitungan server, tidak pernah dari angka contoh.
@@ -14,7 +17,14 @@ function summaryLine(summary: QueueSummary): string {
   return `${waiting} batch menunggu keputusan mutu: ${parts.join(', ')}.`;
 }
 
-export function CssdQueueBanner({ summary }: { summary: QueueSummary }) {
+/**
+ * Spanduk antrean. Untuk peran stasiun (penerimaan, pengemasan, mesin, distribusi,
+ * supervisor) isinya daftar pekerjaan peran itu dengan tautan ke layar kerjanya;
+ * peran lain melihat ringkasan keputusan mutu.
+ */
+export function CssdQueueBanner({ summary, tasks, station }: { summary: QueueSummary; tasks?: Task[]; station?: string }) {
+  const pending = (tasks ?? []).filter((task) => task.count > 0);
+  const showTasks = tasks !== undefined && tasks.length > 0;
   return (
     <section className="cssd-queue-banner" aria-labelledby="banner-judul">
       <Image
@@ -27,8 +37,24 @@ export function CssdQueueBanner({ summary }: { summary: QueueSummary }) {
         priority
       />
       <div className="cssd-queue-banner__copy">
-        <h2 id="banner-judul">Sterilisasi Sentral</h2>
-        <p>{summaryLine(summary)}</p>
+        <h2 id="banner-judul">{showTasks ? `Tugas Anda di ${station}` : 'Sterilisasi Sentral'}</h2>
+        {!showTasks ? (
+          <p>{summaryLine(summary)}</p>
+        ) : pending.length === 0 ? (
+          <p>Tidak ada pekerjaan yang menunggu di stasiun Anda saat ini.</p>
+        ) : (
+          <ul className="task-list">
+            {pending.map((task) => (
+              <li key={task.label}>
+                <Link href={task.href} className="task-list__link">
+                  <span className="task-list__count num">{task.count}</span>
+                  <span>{task.label}</span>
+                  <ArrowRightIcon aria-hidden size={16} weight="bold" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );

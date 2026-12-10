@@ -14,20 +14,19 @@ test('petugas unit membuat manifest retur berisi tray kotor', async ({ page, con
   await page.goto('/cssd/manifests');
   await expectAccessible(page);
 
-  // Pilihan tray diambil dari layar, supaya tes tidak bergantung nomor tray latihan.
-  const baris1 = page.getByLabel('Tray baris 1');
-  trayTerima = (await baris1.locator('option').nth(1).getAttribute('value')) ?? '';
-  await baris1.selectOption(trayTerima);
-  await page.getByLabel('Jumlah komponen baris 1').fill('6');
-
-  const opsi = page.getByLabel('Tray baris 2').locator('option');
-  if ((await opsi.count()) > 2) {
-    const baris2 = page.getByLabel('Tray baris 2');
-    trayTutup = (await opsi.nth(2).getAttribute('value')) ?? '';
-    await baris2.selectOption(trayTutup);
-    await page.getByLabel('Jumlah komponen baris 2').fill('6');
+  // Tray diambil dari layar, supaya tes tidak bergantung nomor tray latihan. Jumlah komponen
+  // terisi dari isi set; di sini diubah ke 6 supaya selisih di penerimaan bisa diuji.
+  const pilihan = page.getByRole('checkbox', { name: /^Kirim TR-/ });
+  trayTerima = ((await pilihan.nth(0).getAttribute('value')) ?? '').trim();
+  await pilihan.nth(0).check();
+  await expect(page.getByLabel(`Jumlah komponen ${trayTerima}`)).not.toHaveValue('');
+  await page.getByLabel(`Jumlah komponen ${trayTerima}`).fill('6');
+  if ((await pilihan.count()) > 1) {
+    trayTutup = ((await pilihan.nth(1).getAttribute('value')) ?? '').trim();
+    await pilihan.nth(1).check();
+    await page.getByLabel(`Jumlah komponen ${trayTutup}`).fill('6');
   }
-  await page.getByRole('button', { name: 'Kirim manifest' }).click();
+  await page.getByRole('button', { name: 'Kirim tray terpilih ke CSSD' }).click();
 
   manifestCode = await codeFrom(page, /Manifest (RT-\d+) dikirim/);
   const card = page.locator('.admin-row').filter({ hasText: manifestCode });

@@ -1,6 +1,7 @@
 'use client';
 
 import { WarningCircleIcon } from '@phosphor-icons/react';
+import { useRouter } from 'next/navigation';
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ActionResult } from '@/server/actions';
 import { announce } from './announcer';
@@ -39,9 +40,14 @@ export function ActionForm({
 }) {
   // Pengumuman sukses dikirim di sini, begitu server menjawab: formulir ini sering
   // sudah hilang pada render berikutnya karena status data berubah.
+  const router = useRouter();
   const [state, formAction, pending] = useActionState(async (previous: ActionResult, form: FormData) => {
     const result = await action(previous, form);
-    if (result.status === 'ok') announce(result.message);
+    if (result.status === 'ok') {
+      announce(result.message, result.next);
+      // Langkah berikutnya ada di layar lain: buka langsung, pesan tetap tampil.
+      if (result.redirectTo) router.push(result.redirectTo);
+    }
     return result;
   }, IDLE);
   const [submitter, setSubmitter] = useState<string | null>(null);

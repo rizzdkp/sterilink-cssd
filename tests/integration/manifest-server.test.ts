@@ -126,9 +126,10 @@ describe('query layar unit', () => {
 
 describe('Server Action dan query manifest', () => {
   it('sesi berakhir dan isian tidak valid ditolak dengan pesan', async () => {
+    // Layar unit: tray dicentang, jumlahnya di isian per tray.
     const lines = form([
       ['trayCode', 'TR-MSV-1'],
-      ['declaredCount', '6'],
+      ['declaredCount-TR-MSV-1', '6'],
     ]);
     expect(await createReturnManifestAction(IDLE, lines)).toMatchObject({ status: 'error', message: expect.stringContaining('Sesi') });
 
@@ -137,26 +138,21 @@ describe('Server Action dan query manifest', () => {
       IDLE,
       form([
         ['trayCode', 'TR-MSV-1'],
-        ['declaredCount', ''],
+        ['declaredCount-TR-MSV-1', ''],
       ]),
     );
     expect(noCount).toMatchObject({ status: 'error', message: 'Isi jumlah komponen tray TR-MSV-1 dengan angka.' });
 
-    const noTray = await createReturnManifestAction(
-      IDLE,
-      form([
-        ['trayCode', ''],
-        ['declaredCount', '6'],
-      ]),
-    );
-    expect(noTray).toMatchObject({ status: 'error', message: expect.stringContaining('baris 1') });
+    // Tanpa tray dicentang: jumlah tray lain yang terisi tidak ikut terkirim.
+    const noTray = await createReturnManifestAction(IDLE, form([['declaredCount-TR-MSV-1', '6']]));
+    expect(noTray).toMatchObject({ status: 'error', message: 'Centang minimal satu tray yang dikirim ke CSSD.' });
 
     // Penolakan domain diteruskan apa adanya.
     const otherUnit = await createReturnManifestAction(
       IDLE,
       form([
         ['trayCode', 'TR-MSV-VK'],
-        ['declaredCount', '6'],
+        ['declaredCount-TR-MSV-VK', '6'],
       ]),
     );
     expect(otherUnit).toMatchObject({ status: 'error', message: expect.stringContaining('tidak tercatat berada di unit') });
@@ -172,13 +168,12 @@ describe('Server Action dan query manifest', () => {
     const created = await createReturnManifestAction(
       IDLE,
       form([
-        ['trayCode', ' tr-msv-1 '],
-        ['declaredCount', '6'],
+        ['trayCode', 'TR-MSV-1'],
+        ['declaredCount-TR-MSV-1', '6'],
         ['trayCode', 'TR-MSV-2'],
-        ['declaredCount', '5'],
-        // Baris cadangan kosong dari layar dilewati.
-        ['trayCode', ''],
-        ['declaredCount', ''],
+        ['declaredCount-TR-MSV-2', '5'],
+        // Tray yang tidak dicentang tetap mengirim isian jumlahnya, tetapi tidak ikut manifest.
+        ['declaredCount-TR-MSV-3', '6'],
         ['note', 'Retur sore'],
       ]),
     );

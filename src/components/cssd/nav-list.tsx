@@ -42,7 +42,7 @@ const ITEMS: Record<NavKey, { label: string; href: string; icon: Icon; match: (p
     match: (path) => path.startsWith('/cssd/manifests'),
   },
   receiving: {
-    label: 'Penerimaan',
+    label: 'Penerimaan & Kemas',
     href: '/cssd/receiving',
     icon: TrayIcon,
     match: (path) => path.startsWith('/cssd/receiving') || path.startsWith('/cssd/packages'),
@@ -63,7 +63,16 @@ const ITEMS: Record<NavKey, { label: string; href: string; icon: Icon; match: (p
 };
 
 /** Menu hanya memuat layar yang boleh dibuka peran saat ini. */
-export function NavList({ keys, badges }: { keys: NavKey[]; badges?: Partial<Record<NavKey, number>> }) {
+export function NavList({
+  keys,
+  badges,
+  labels,
+}: {
+  keys: NavKey[];
+  badges?: Partial<Record<NavKey, number>>;
+  // Nama menu dalam bahasa kerja peran, misalnya petugas unit "Terima Paket" untuk Distribusi.
+  labels?: Partial<Record<NavKey, string>>;
+}) {
   const pathname = usePathname();
   return (
     <ul className="nav__list">
@@ -80,7 +89,7 @@ export function NavList({ keys, badges }: { keys: NavKey[]; badges?: Partial<Rec
               aria-current={active ? 'page' : undefined}
             >
               <ItemIcon aria-hidden size={20} weight={active ? 'fill' : 'regular'} />
-              <span>{item.label}</span>
+              <span>{labels?.[key] ?? item.label}</span>
               {badgeCount > 0 ? (
                 <span className="nav__badge num" aria-label={`${badgeCount} belum dikonfirmasi`}>
                   {badgeCount}

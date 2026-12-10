@@ -544,6 +544,21 @@
   background: rgb(23 96 58 / 0.1);
 }
 
+/* Langkah berikutnya: tautan nyata, target sentuh penuh di baris sendiri. */
+.announcer__next {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.announcer__next svg {
+  margin-top: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .announcer__message {
     animation: announce-in 200ms var(--ease-out);

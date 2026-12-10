@@ -12,11 +12,23 @@ import { can, getActor } from '@/server/identity';
 import { getReceivingData } from '@/server/pages';
 import { toFacilityLocal } from '@/server/time';
 
-export const metadata: Metadata = { title: 'Penerimaan' };
+export const metadata: Metadata = { title: 'Penerimaan dan kemas' };
 
 type CaseRow = Awaited<ReturnType<typeof getReceivingData>>['cases'][number];
 
-function CaseActions({ row, canClean, canInspect, canPack }: { row: CaseRow; canClean: boolean; canInspect: boolean; canPack: boolean }) {
+function CaseActions({
+  row,
+  canClean,
+  canInspect,
+  canPack,
+  lastLot,
+}: {
+  row: CaseRow;
+  canClean: boolean;
+  canInspect: boolean;
+  canPack: boolean;
+  lastLot: string;
+}) {
   const hidden = (
     <>
       <input type="hidden" name="caseCode" value={row.code} />
@@ -118,7 +130,15 @@ function CaseActions({ row, canClean, canInspect, canPack }: { row: CaseRow; can
       {hidden}
       <label className="field field--grow">
         <span>Lot kemasan</span>
-        <input name="materialLot" required minLength={3} maxLength={40} autoComplete="off" placeholder="Contoh: LOT-2501-A" />
+        <input
+          name="materialLot"
+          required
+          minLength={3}
+          maxLength={40}
+          autoComplete="off"
+          defaultValue={lastLot}
+          placeholder="Contoh: LOT-2501-A"
+        />
       </label>
       <div className="inline-form__buttons">
         <SubmitButton>Buat paket</SubmitButton>
@@ -135,18 +155,25 @@ export default async function ReceivingPage() {
   const canPack = actor ? can(actor, 'package:create') : false;
   if (!actor || !(canReceive || canInspect || can(actor, 'stock:read'))) return <NoAccess />;
 
-  const { units, cases, recentPackages } = await getReceivingData(actor);
+  const { units, cases, recentPackages, lastLot, pendingManifestLines } = await getReceivingData(actor);
 
   return (
     <>
       <PageHeader
         actor={actor}
-        crumbs={['SIMRS', 'CSSD', 'Penerimaan']}
-        title="Penerimaan"
+        crumbs={['SIMRS', 'CSSD', 'Penerimaan dan kemas']}
+        title="Penerimaan dan kemas"
         description="Terima tray kotor dari unit, catat dekontaminasi dan inspeksi, lalu kemas menjadi paket berlabel."
       />
 
       <div className="stack">
+        {canReceive && pendingManifestLines > 0 ? (
+          <p className="request-banner">
+            <span className="strong num">{pendingManifestLines}</span> tray kiriman unit tercantum di manifest retur dan menunggu diterima.{' '}
+            <Link href="/cssd/manifests">Terima di Manifest Retur</Link>
+          </p>
+        ) : null}
+
         {canReceive ? (
           <section className="card" aria-labelledby="terima-judul">
             <h2 id="terima-judul">Catat penerimaan tray</h2>
@@ -165,10 +192,8 @@ export default async function ReceivingPage() {
               </label>
               <label className="field">
                 <span>Unit asal</span>
-                <select name="originUnitId" required defaultValue="">
-                  <option value="" disabled>
-                    Pilih unit
-                  </option>
+                <select name="originUnitId" defaultValue="">
+                  <option value="">Otomatis dari riwayat tray</option>
                   {units.map((unit) => (
                     <option key={unit.id} value={unit.id}>
                       {unit.code}
@@ -235,7 +260,7 @@ export default async function ReceivingPage() {
                         </span>
                       </div>
                     </div>
-                    <CaseActions row={row} canClean={canClean} canInspect={canInspect} canPack={canPack} />
+                    <CaseActions row={row} canClean={canClean} canInspect={canInspect} canPack={canPack} lastLot={lastLot} />
                   </li>
                 );
               })}
