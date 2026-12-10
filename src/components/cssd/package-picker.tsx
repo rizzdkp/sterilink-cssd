@@ -6,6 +6,8 @@ export interface PickerRow {
   code: string;
   setName: string;
   details: string[];
+  // Tercentang sejak awal, misalnya paket yang sudah direservasi untuk permintaan ini.
+  checked?: boolean;
 }
 
 export function PackagePicker({ legend, columns, rows }: { legend: string; columns: string[]; rows: PickerRow[] }) {
@@ -34,7 +36,7 @@ export function PackagePicker({ legend, columns, rows }: { legend: string; colum
               return (
                 <tr key={row.code}>
                   <td className="picker__check">
-                    <input id={id} type="checkbox" name="packageCodes" value={row.code} />
+                    <input id={id} type="checkbox" name="packageCodes" value={row.code} defaultChecked={row.checked} />
                   </td>
                   <th scope="row">
                     <label htmlFor={id} className="strong num">

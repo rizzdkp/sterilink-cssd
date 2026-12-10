@@ -10,6 +10,7 @@ import { ScanDialog } from '@/components/cssd/scan-dialog';
 import { queueHref } from '@/lib/queue-url';
 import { can, getActor } from '@/server/identity';
 import { normalizeScanCode, parseQueueQueryLenient, type RawQuery } from '@/server/queue/params';
+import { getMyTasks } from '@/server/pages';
 import { getFilterOptions, getLoadDetail, getQueue, getQueueSummary } from '@/server/queue/service';
 
 export default async function QueuePage({ searchParams }: { searchParams: Promise<RawQuery> }) {
@@ -23,7 +24,13 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
   const requested = typeof raw.batch === 'string' ? raw.batch : null;
   const requestedCode = requested ? normalizeScanCode(requested) : null;
 
-  const [queue, summary, options] = await Promise.all([getQueue(actor, query), getQueueSummary(actor), getFilterOptions(actor)]);
+  // Reviewer bekerja langsung dari antrean ini, jadi spanduknya tetap ringkasan keputusan mutu.
+  const [queue, summary, options, tasks] = await Promise.all([
+    getQueue(actor, query),
+    getQueueSummary(actor),
+    getFilterOptions(actor),
+    actor.role === 'REVIEWER' ? Promise.resolve(undefined) : getMyTasks(actor),
+  ]);
 
   // Halaman di luar jangkauan (misalnya setelah filter mempersempit hasil) diarahkan ke halaman terakhir.
   const pageCount = Math.max(1, Math.ceil(queue.total / queue.pageSize));
@@ -44,7 +51,7 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
         action={<ScanDialog />}
       />
 
-      <CssdQueueBanner summary={summary} />
+      <CssdQueueBanner summary={summary} tasks={tasks} station={actor.stationLabel} />
 
       <div className="workspace" data-explicit={requested ? 'true' : 'false'}>
         <section className="queue" aria-label="Antrean batch">

@@ -4,11 +4,11 @@ import type { DeviceStatus, StepOutcome } from '@/generated/prisma/enums';
 import { prisma } from './db';
 import type { Actor } from './identity';
 import { facilityDayStart, facilityDaysCutoff, toFacilityLocal } from './time';
-import { availableWhere, currentRecipe } from './workflow';
+import { availableWhere, currentRecipe, expectedComponents } from './workflow';
 
 export async function getReceivingData(actor: Actor) {
   const facilityId = actor.facilityId;
-  const [units, cases, recentPackages] = await Promise.all([
+  const [units, cases, recentPackages, lastLot, pendingManifestLines] = await Promise.all([
     prisma.unit.findMany({ where: { facilityId, active: true }, orderBy: { code: 'asc' } }),
     prisma.reprocessingCase.findMany({
       where: { facilityId, status: { not: 'PACKAGED' } },
@@ -28,8 +28,15 @@ export async function getReceivingData(actor: Actor) {
       orderBy: { createdAt: 'desc' },
       take: 20,
     }),
+    // Lot kemasan jarang berganti: lot terakhir dipakai sebagai isian awal, tetap bisa diubah.
+    prisma.package.findFirst({
+      where: { facilityId, materialLot: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { materialLot: true },
+    }),
+    prisma.returnManifestLine.count({ where: { outcome: 'PENDING', manifest: { facilityId, status: 'OPEN' } } }),
   ]);
-  return { units, cases, recentPackages };
+  return { units, cases, recentPackages, lastLot: lastLot?.materialLot ?? '', pendingManifestLines };
 }
 
 export type BowieDickTodayStatus = StepOutcome | 'MISSING';
@@ -360,7 +367,11 @@ export async function getUnitManifestsData(actor: Actor) {
   ]);
   const trays = candidates
     .filter((tray) => (tray.packages[0]?.destinationUnitId ?? tray.homeUnitId) === unitId)
-    .map(({ packages: _packages, ...tray }) => tray);
+    // Jumlah komponen menurut isi set yang berlaku: isian awal manifest unit.
+    .map(({ packages: _packages, ...tray }) => ({
+      ...tray,
+      expectedCount: expectedComponents(tray.setTemplate.recipes[0]?.components ?? []),
+    }));
   return { manifests, trays };
 }
 
@@ -504,6 +515,82 @@ export interface Attention {
   count: number;
   label: string;
   href: string;
+}
+
+export interface Task {
+  count: number;
+  label: string;
+  href: string;
+}
+
+/**
+ * Daftar pekerjaan peran ini di stasiunnya, urut sesuai alur kerja. Dipakai di
+ * Antrean Kerja supaya setiap petugas langsung tahu apa yang menunggunya dan
+ * di layar mana menyelesaikannya. Hanya hitungan dari database, tanpa angka contoh.
+ */
+export async function getMyTasks(actor: Actor): Promise<Task[]> {
+  const facilityId = actor.facilityId;
+  switch (actor.role) {
+    case 'RECEIVING': {
+      const [listed, received] = await Promise.all([
+        prisma.returnManifestLine.count({ where: { outcome: 'PENDING', manifest: { facilityId, status: 'OPEN' } } }),
+        prisma.reprocessingCase.count({ where: { facilityId, status: 'RECEIVED' } }),
+      ]);
+      return [
+        { count: listed, label: 'tray kiriman unit menunggu diterima', href: '/cssd/manifests' },
+        { count: received, label: 'tray menunggu dekontaminasi', href: '/cssd/receiving' },
+      ];
+    }
+    case 'PACKING': {
+      const [inspection, packing, unlabeled] = await Promise.all([
+        prisma.reprocessingCase.count({ where: { facilityId, status: 'INSPECTION' } }),
+        prisma.reprocessingCase.count({ where: { facilityId, status: 'PACKING' } }),
+        prisma.package.count({ where: { facilityId, position: 'CSSD', loadId: null, printCount: 0, blocked: false } }),
+      ]);
+      return [
+        { count: inspection, label: 'tray menunggu inspeksi', href: '/cssd/receiving' },
+        { count: packing, label: 'tray siap dikemas', href: '/cssd/receiving' },
+        { count: unlabeled, label: 'paket belum dicetak labelnya', href: '/cssd/receiving' },
+      ];
+    }
+    case 'MACHINE': {
+      const [ready, waiting, running, evidence] = await Promise.all([
+        prisma.package.count({ where: { facilityId, loadId: null, position: 'CSSD', qualityStatus: 'PENDING', blocked: false } }),
+        prisma.load.count({ where: { facilityId, queueStatus: 'WAITING_PROCESS' } }),
+        prisma.load.count({ where: { facilityId, queueStatus: 'RUNNING' } }),
+        prisma.load.count({ where: { facilityId, queueStatus: 'AWAITING_EVIDENCE' } }),
+      ]);
+      return [
+        { count: ready, label: 'paket siap dimuat ke mesin', href: '/cssd/batches' },
+        { count: waiting, label: 'batch menunggu siklus dimulai', href: '/cssd?tab=WAITING_PROCESS' },
+        { count: running, label: 'batch sedang disterilkan', href: '/cssd?tab=STERILIZATION' },
+        { count: evidence, label: 'batch menunggu hasil indikator', href: '/cssd?tab=VERIFICATION' },
+      ];
+    }
+    case 'WAREHOUSE': {
+      const now = new Date();
+      const [requests, expired] = await Promise.all([
+        prisma.unitRequest.count({ where: { facilityId, status: { in: ['OPEN', 'PARTIAL'] } } }),
+        prisma.package.count({ where: { facilityId, position: 'AVAILABLE', expiresAt: { lte: now } } }),
+      ]);
+      return [
+        { count: requests, label: 'permintaan unit menunggu dipenuhi', href: '/cssd/requests' },
+        { count: expired, label: 'paket kedaluwarsa masih di rak', href: '/cssd/stock' },
+      ];
+    }
+    case 'SUPERVISOR': {
+      const [recalls, held] = await Promise.all([
+        prisma.recall.count({ where: { facilityId, status: 'OPEN' } }),
+        prisma.load.count({ where: { facilityId, queueStatus: 'HELD' } }),
+      ]);
+      return [
+        { count: recalls, label: 'recall terbuka', href: '/cssd/recalls' },
+        { count: held, label: 'batch ditahan', href: '/cssd?tab=VERIFICATION' },
+      ];
+    }
+    default:
+      return [];
+  }
 }
 
 /**

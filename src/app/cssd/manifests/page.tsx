@@ -17,56 +17,68 @@ type UnitData = Awaited<ReturnType<typeof getUnitManifestsData>>;
 type ManifestDetail = NonNullable<Awaited<ReturnType<typeof getManifest>>>;
 type ManifestLine = ManifestDetail['lines'][number];
 
-/** Formulir unit: pilih tray kotor yang dikirim per baris, isi jumlah komponen yang dinyatakan. */
+/**
+ * Formulir unit: centang tray kotor yang dikirim. Jumlah komponen terisi dari isi set
+ * yang berlaku dan cukup diubah bila memang ada yang kurang.
+ */
 function CreateManifest({ trays }: { trays: UnitData['trays'] }) {
   return (
     <ActionForm action={createReturnManifestAction}>
-      <div className="picker__scroll" tabIndex={0} role="region" aria-label="Tray yang dikembalikan">
-        <table className="picker__table">
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">Tray</th>
-              <th scope="col">Jumlah komponen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {trays.map((tray, index) => (
-              <tr key={tray.id}>
-                <td>{index + 1}</td>
-                <td>
-                  <select name="trayCode" defaultValue="" aria-label={`Tray baris ${index + 1}`}>
-                    <option value="">Pilih tray</option>
-                    {trays.map((option) => (
-                      <option key={option.id} value={option.code}>
-                        {option.code} — {option.setTemplate.name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input
-                    name="declaredCount"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={999}
-                    defaultValue=""
-                    placeholder="0"
-                    aria-label={`Jumlah komponen baris ${index + 1}`}
-                  />
-                </td>
+      <fieldset className="picker">
+        <legend>Tray di unit Anda</legend>
+        <div className="picker__scroll" tabIndex={0} role="region" aria-label="Tray yang dikembalikan">
+          <table className="picker__table">
+            <thead>
+              <tr>
+                <th scope="col" className="picker__check">
+                  <span className="visually-hidden">Kirim</span>
+                </th>
+                <th scope="col">Tray</th>
+                <th scope="col">Set</th>
+                <th scope="col">Jumlah komponen</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {trays.map((tray) => {
+                const id = `tray-${tray.code}`;
+                return (
+                  <tr key={tray.id}>
+                    <td className="picker__check">
+                      <input id={id} type="checkbox" name="trayCode" value={tray.code} aria-label={`Kirim ${tray.code}`} />
+                    </td>
+                    <th scope="row">
+                      <label htmlFor={id} className="strong num">
+                        {tray.code}
+                      </label>
+                    </th>
+                    <td>
+                      <label htmlFor={id}>{tray.setTemplate.name}</label>
+                    </td>
+                    <td>
+                      <input
+                        name={`declaredCount-${tray.code}`}
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={999}
+                        defaultValue={tray.expectedCount || ''}
+                        className="picker__count"
+                        aria-label={`Jumlah komponen ${tray.code}`}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </fieldset>
       <label className="field field--wide">
         <span>Catatan untuk CSSD (opsional)</span>
         <input name="note" maxLength={300} autoComplete="off" />
       </label>
       <div className="form-actions">
-        <SubmitButton>Kirim manifest</SubmitButton>
+        <SubmitButton>Kirim tray terpilih ke CSSD</SubmitButton>
       </div>
     </ActionForm>
   );
@@ -163,9 +175,13 @@ export default async function ManifestsPage() {
     <>
       <PageHeader
         actor={actor}
-        crumbs={['SIMRS', 'CSSD', 'Manifest retur']}
-        title="Manifest retur"
-        description="Unit menyatakan tray kotor yang dikirim ke CSSD; operator penerimaan menerima tray per baris manifest."
+        crumbs={['SIMRS', 'CSSD', canCreate ? 'Kirim tray kotor' : 'Manifest retur']}
+        title={canCreate ? 'Kirim tray kotor' : 'Manifest retur'}
+        description={
+          canCreate
+            ? 'Centang tray bekas pakai yang dikirim kembali ke CSSD. Operator penerimaan menerima setiap tray dari daftar ini.'
+            : 'Tray kotor yang dinyatakan unit. Terima per tray, atau tutup bila tray tidak tiba.'
+        }
       />
 
       <div className="stack">

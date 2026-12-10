@@ -22,8 +22,12 @@ function navFor(actor: Actor | null): NavKey[] {
   return keys;
 }
 
+// Petugas unit bekerja dengan istilah unit, bukan istilah CSSD.
+const UNIT_LABELS: Partial<Record<NavKey, string>> = { manifests: 'Kirim Tray Kotor', distributions: 'Terima Paket' };
+
 export async function CssdWorkspaceShell({ actor, children }: { actor: Actor | null; children: React.ReactNode }) {
   const keys = navFor(actor);
+  const labels = actor && !can(actor, 'queue:read') ? UNIT_LABELS : undefined;
   const recallBadge = actor && can(actor, 'recall:ack') ? await getUnitPendingRecallCount(actor) : 0;
   const badges: Partial<Record<NavKey, number>> = recallBadge > 0 ? { recalls: recallBadge } : {};
   return (
@@ -40,7 +44,7 @@ export async function CssdWorkspaceShell({ actor, children }: { actor: Actor | n
         {keys.length > 0 ? (
           <>
             <nav className="nav nav--desktop" aria-label="Menu CSSD">
-              <NavList keys={keys} badges={badges} />
+              <NavList keys={keys} badges={badges} labels={labels} />
             </nav>
             <details className="nav nav--compact">
               <summary>
@@ -53,7 +57,7 @@ export async function CssdWorkspaceShell({ actor, children }: { actor: Actor | n
                 ) : null}
               </summary>
               <nav aria-label="Menu CSSD">
-                <NavList keys={keys} badges={badges} />
+                <NavList keys={keys} badges={badges} labels={labels} />
               </nav>
             </details>
           </>
