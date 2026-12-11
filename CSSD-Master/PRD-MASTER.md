@@ -79,7 +79,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | P-05 | Kebijakan bukti per metode dan masa simpan | Indikator wajib per metode; tanpa kebijakan siklus tidak bisa selesai; indikator tak wajib tidak menahan pelepasan | Selesai | I: T03 dan P-05 |
 | P-06 | Permintaan unit | Unit meminta set; distribusi memenuhi sebagian atau penuh; status terbuka/sebagian/terpenuhi/batal; lingkup unit dijaga | Selesai | I: P-06; E: permintaan dipenuhi dari stok |
 | P-07 | Penerimaan dan dekontaminasi | Satu proses aktif per tray; selisih wajib catatan; percobaan gagal tetap tercatat; tray dari manifest retur diterima per baris dan tray yang tidak tiba wajib alasan | Selesai | I: T05, manifest retur multi-tray |
-| P-08 | Inspeksi per komponen | Satu baris per komponen; kurang/rusak/hilang wajib catatan dan mengembalikan tray ke proses ulang | Selesai | I: T05; E: inspeksi per komponen |
+| P-08 | Inspeksi per komponen | Satu baris per komponen; kurang/rusak/hilang wajib catatan; masalah tanpa kekurangan jumlah mengembalikan tray ke proses ulang; komponen kurang atau rusak menahan tray (P-19) | Selesai | I: T05, kehilangan instrumen; E: inspeksi per komponen |
 | P-09 | Paket, label, kedaluwarsa | Label Code 128; cetak ulang tercatat tanpa membuat paket baru; kedaluwarsa dihitung saat dilepas | Selesai | I: T05, P-09 |
 | P-10 | Muatan, siklus, bukti, keputusan mutu | Gerbang pelepasan memakai kebijakan; pemisahan tugas; hasil gagal setelah lepas menahan batch | Selesai | I: T03, T04 |
 | P-11 | Stok steril | Paket per rak; pindah rak; paket kedaluwarsa keluar dari ketersediaan dan bisa ditarik | Selesai | I: P-09 dan P-11 |
@@ -90,6 +90,7 @@ Status: **Selesai** berarti dibangun dan dibuktikan oleh tes otomatis yang diseb
 | P-16 | Audit | Filter kode, pelaku, periode; ekspor CSV aman dari formula injection | Selesai | I: ekspor audit; E: audit |
 | P-17 | Backup dan pemulihan | Backup harian otomatis (simpan 14 hari), unduhan admin tercatat, prosedur restore tertulis | Selesai; uji restore oleh TI RS belum | E: admin membuat dan mengunduh backup |
 | P-18 | Pencatatan mundur saat downtime | Waktu kejadian lampau maksimal 72 jam dengan alasan; waktu pencatatan server tersimpan terpisah | Selesai | I: P-18 |
+| P-19 | Kehilangan instrumen dan kebutuhan pengadaan | Unit menyatakan isi tray per komponen saat mengirim, kurang wajib keterangan; inspeksi yang kurang/rusak mencatat kekurangan per komponen (dipisah: dinyatakan unit atau ditemukan CSSD) dan menahan tray; supervisor mencatat pengajuan pengadaan lalu diganti/ditemukan dengan keterangan wajib; tray kembali ke dekontaminasi setelah kekurangan terakhir selesai; ekspor CSV kebutuhan pengadaan | Selesai | I: kehilangan instrumen; E: kehilangan instrumen sampai pengadaan |
 
 ## 6. Keterlacakan ke requirement v1.0
 
