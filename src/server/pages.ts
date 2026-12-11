@@ -19,6 +19,8 @@ export async function getReceivingData(actor: Actor) {
         originUnit: true,
         cleaningRuns: { orderBy: { attempt: 'desc' } },
         inspections: { orderBy: { occurredAt: 'desc' } },
+        // Kekurangan yang menahan tray (status INCOMPLETE).
+        losses: { where: { status: { in: ['REPORTED', 'REQUESTED'] } }, orderBy: { code: 'asc' } },
       },
       orderBy: { receivedAt: 'asc' },
     }),
@@ -345,7 +347,12 @@ export async function getUnitManifestsData(actor: Actor) {
   const [manifests, candidates] = await Promise.all([
     prisma.returnManifest.findMany({
       where: { facilityId, originUnitId: unitId },
-      include: { lines: { include: { tray: true, case: true }, orderBy: { tray: { code: 'asc' } } } },
+      include: {
+        lines: {
+          include: { tray: true, case: true, components: true },
+          orderBy: { tray: { code: 'asc' } },
+        },
+      },
       // Status tersimpan sebagai teks: OPEN > COMPLETED, jadi urutan menurun menaruh manifest terbuka di atas.
       orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
       take: 50,
@@ -380,7 +387,11 @@ export async function getOpenManifests(actor: Actor) {
   const scope = actor.unitId ? { originUnitId: actor.unitId } : {};
   return prisma.returnManifest.findMany({
     where: { facilityId: actor.facilityId, status: 'OPEN', ...scope },
-    include: { originUnit: true, lines: { include: { tray: true }, orderBy: { tray: { code: 'asc' } } } },
+    include: {
+      originUnit: true,
+      // Komponen yang dinyatakan kurang oleh unit, supaya penerimaan tahu sejak awal.
+      lines: { include: { tray: true, components: true }, orderBy: { tray: { code: 'asc' } } },
+    },
     orderBy: { createdAt: 'asc' },
   });
 }
@@ -398,6 +409,7 @@ export async function getManifest(actor: Actor, code: string) {
         include: {
           tray: { include: { setTemplate: { include: { recipes: currentRecipe } } } },
           case: { include: { recipe: recipeComponents } },
+          components: true,
         },
         orderBy: { tray: { code: 'asc' } },
       },
@@ -488,9 +500,19 @@ export async function getTrace(actor: Actor, code: string) {
         homeUnit: true,
         packages: { orderBy: { createdAt: 'desc' } },
         cases: { orderBy: { receivedAt: 'desc' } },
+        losses: { include: { case: true }, orderBy: { reportedAt: 'desc' } },
       },
     }),
-    prisma.reprocessingCase.findUnique({ where: key, include: { tray: true } }),
+    prisma.reprocessingCase.findUnique({
+      where: key,
+      include: {
+        tray: true,
+        losses: { orderBy: { code: 'asc' } },
+        // Riwayat per komponen: dinyatakan unit, lalu hasil setiap inspeksi.
+        manifestLine: { include: { manifest: true, components: true } },
+        inspections: { include: { lines: true }, orderBy: { occurredAt: 'desc' } },
+      },
+    }),
     prisma.auditEvent.findMany({
       where: { facilityId, related: { contains: ` ${code} ` } },
       orderBy: { occurredAt: 'desc' },
@@ -498,6 +520,39 @@ export async function getTrace(actor: Actor, code: string) {
     }),
   ]);
   return { pack, load, tray, found, audit };
+}
+
+// ---------- Kehilangan dan kerusakan instrumen ----------
+
+export const OPEN_LOSS_STATUSES = ['REPORTED', 'REQUESTED'] as const;
+
+/**
+ * Daftar kekurangan instrumen. `open` hanya yang belum selesai (dilaporkan atau sudah
+ * diajukan); selain itu semua, terbaru lebih dulu. Kebutuhan pengadaan dijumlahkan per
+ * set dan komponen dari kekurangan yang belum selesai.
+ */
+export async function getLossesData(actor: Actor, filter: { open: boolean }) {
+  const facilityId = actor.facilityId;
+  const openWhere = { facilityId, status: { in: [...OPEN_LOSS_STATUSES] } };
+  const [losses, openLosses] = await Promise.all([
+    prisma.instrumentLoss.findMany({
+      where: filter.open ? openWhere : { facilityId },
+      include: { tray: true, setTemplate: true, unit: true, case: true },
+      orderBy: [{ reportedAt: 'desc' }, { code: 'desc' }],
+      take: 200,
+    }),
+    prisma.instrumentLoss.findMany({ where: openWhere, include: { setTemplate: true } }),
+  ]);
+  const needs = new Map<string, { setName: string; name: string; quantity: number; requested: number }>();
+  for (const item of openLosses) {
+    const key = `${item.setTemplateId}|${item.name}`;
+    const row = needs.get(key) ?? { setName: item.setTemplate.name, name: item.name, quantity: 0, requested: 0 };
+    row.quantity += item.quantity;
+    if (item.status === 'REQUESTED') row.requested += item.quantity;
+    needs.set(key, row);
+  }
+  const procurement = [...needs.values()].sort((a, b) => a.setName.localeCompare(b.setName) || a.name.localeCompare(b.name));
+  return { losses, procurement, openCount: openLosses.length };
 }
 
 export async function getAdminData(actor: Actor) {
@@ -579,13 +634,15 @@ export async function getMyTasks(actor: Actor): Promise<Task[]> {
       ];
     }
     case 'SUPERVISOR': {
-      const [recalls, held] = await Promise.all([
+      const [recalls, held, losses] = await Promise.all([
         prisma.recall.count({ where: { facilityId, status: 'OPEN' } }),
         prisma.load.count({ where: { facilityId, queueStatus: 'HELD' } }),
+        prisma.instrumentLoss.count({ where: { facilityId, status: 'REPORTED' } }),
       ]);
       return [
         { count: recalls, label: 'recall terbuka', href: '/cssd/recalls' },
         { count: held, label: 'batch ditahan', href: '/cssd?tab=VERIFICATION' },
+        { count: losses, label: 'instrumen hilang atau rusak belum ditindaklanjuti', href: '/cssd/losses' },
       ];
     }
     default:

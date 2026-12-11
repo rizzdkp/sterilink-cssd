@@ -16,6 +16,7 @@ function navFor(actor: Actor | null): NavKey[] {
   if (can(actor, 'handover:read')) keys.push('distributions');
   if (can(actor, 'trace:read')) keys.push('trace');
   if (can(actor, 'trace:read') || can(actor, 'recall:ack')) keys.push('recalls');
+  if (can(actor, 'loss:read')) keys.push('losses');
   if (can(actor, 'report:read')) keys.push('reports');
   if (can(actor, 'audit:read')) keys.push('audit');
   if (can(actor, 'master:manage')) keys.push('admin');

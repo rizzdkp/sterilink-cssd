@@ -18,8 +18,9 @@ type ManifestDetail = NonNullable<Awaited<ReturnType<typeof getManifest>>>;
 type ManifestLine = ManifestDetail['lines'][number];
 
 /**
- * Formulir unit: centang tray kotor yang dikirim. Jumlah komponen terisi dari isi set
- * yang berlaku dan cukup diubah bila memang ada yang kurang.
+ * Formulir unit: centang tray kotor yang dikirim. Isi per komponen terisi dari isi set
+ * yang berlaku; unit cukup mengubah komponen yang kurang dan menulis keterangannya.
+ * Rincian ini menjadi dasar pelacakan bila nanti ada instrumen yang hilang.
  */
 function CreateManifest({ trays }: { trays: UnitData['trays'] }) {
   return (
@@ -35,12 +36,13 @@ function CreateManifest({ trays }: { trays: UnitData['trays'] }) {
                 </th>
                 <th scope="col">Tray</th>
                 <th scope="col">Set</th>
-                <th scope="col">Jumlah komponen</th>
+                <th scope="col">Isi komponen</th>
               </tr>
             </thead>
             <tbody>
               {trays.map((tray) => {
                 const id = `tray-${tray.code}`;
+                const components = tray.setTemplate.recipes[0]?.components ?? [];
                 return (
                   <tr key={tray.id}>
                     <td className="picker__check">
@@ -55,16 +57,41 @@ function CreateManifest({ trays }: { trays: UnitData['trays'] }) {
                       <label htmlFor={id}>{tray.setTemplate.name}</label>
                     </td>
                     <td>
-                      <input
-                        name={`declaredCount-${tray.code}`}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={999}
-                        defaultValue={tray.expectedCount || ''}
-                        className="picker__count"
-                        aria-label={`Jumlah komponen ${tray.code}`}
-                      />
+                      {components.length === 0 ? (
+                        <span className="muted">Isi set belum diatur admin</span>
+                      ) : (
+                        <details className="admin-row__edit declare">
+                          <summary>{tray.expectedCount} komponen, lengkap. Ubah bila ada yang kurang</summary>
+                          <div className="declare__grid">
+                            {components.map((component) => (
+                              <label key={component.id} className="field">
+                                <span>
+                                  {component.name} (isi {component.quantity})
+                                </span>
+                                <input
+                                  name={`declared-${tray.code}-${component.id}`}
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  max={component.quantity}
+                                  defaultValue={component.quantity}
+                                  aria-label={`Jumlah ${component.name} di ${tray.code}`}
+                                />
+                              </label>
+                            ))}
+                          </div>
+                          <label className="field">
+                            <span>Keterangan bila ada yang kurang (wajib bila kurang)</span>
+                            <input
+                              name={`declaredNote-${tray.code}`}
+                              maxLength={300}
+                              autoComplete="off"
+                              aria-label={`Keterangan kurang ${tray.code}`}
+                              placeholder="Misalnya: tertinggal di kamar operasi 3"
+                            />
+                          </label>
+                        </details>
+                      )}
                     </td>
                   </tr>
                 );
@@ -82,6 +109,13 @@ function CreateManifest({ trays }: { trays: UnitData['trays'] }) {
       </div>
     </ActionForm>
   );
+}
+
+/** Komponen yang dinyatakan kurang oleh unit, misalnya "Needle holder kurang 1". */
+function shortText(line: { components: { name: string; expected: number; declared: number }[]; declaredNote: string | null }) {
+  const short = line.components.filter((item) => item.declared < item.expected);
+  if (short.length === 0) return null;
+  return `Unit menyatakan kurang: ${short.map((item) => `${item.name} ${item.expected - item.declared}`).join(', ')}${line.declaredNote ? ` (${line.declaredNote})` : ''}.`;
 }
 
 /** Baris satu manifest terbuka: terima tray, atau tutup karena tidak tiba. */
@@ -240,6 +274,7 @@ export default async function ManifestsPage() {
                                   'belum ada resep aktif'}
                                 .
                               </span>
+                              {shortText(line) ? <span className="hint-hold">{shortText(line)}</span> : null}
                             </div>
                             <div className="case-row__status">
                               <Tag label={MANIFEST_LINE[line.outcome].label} tone={MANIFEST_LINE[line.outcome].tone} />
@@ -286,6 +321,7 @@ export default async function ManifestsPage() {
                             <span className="strong num">{line.tray.code}</span>
                             <span className="muted">
                               dinyatakan {line.declaredCount} komponen
+                              {shortText(line) ? `. ${shortText(line)}` : ''}
                               {line.note ? `. ${line.note}` : ''}
                             </span>
                           </span>

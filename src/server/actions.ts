@@ -49,7 +49,9 @@ import {
   recordLabelPrint,
   recordUsage,
   releaseReservations,
+  requestReplacement,
   reservePackages,
+  resolveLoss,
   setDeviceStatus,
   startCycle,
   updateRecallItem,
@@ -353,10 +355,10 @@ export const updateTrayAction: Action = async (_previous, form) =>
 // ---------- Manifest retur ----------
 
 /**
- * Baris manifest dari form: pasangan `trayCode[]` dan `declaredCount[]` dengan urutan yang sama.
- * Baris yang dua-duanya kosong dilewati, supaya layar boleh menyediakan baris cadangan.
+ * Tray yang dicentang. Rincian per komponen ada di isian `declared-<kode tray>-<id komponen>`
+ * (terisi isi set, unit cukup mengubah yang kurang) dengan keterangan di `declaredNote-<kode tray>`.
+ * Form lama tanpa rincian memakai jumlah total di `declaredCount-<kode tray>`.
  */
-/** Tray yang dicentang, masing-masing dengan jumlah komponen di isian `declaredCount-<kode tray>`. */
 function manifestLines(form: FormData): ManifestLineInput[] {
   const lines: ManifestLineInput[] = [];
   for (const value of form.getAll('trayCode')) {
@@ -364,9 +366,27 @@ function manifestLines(form: FormData): ManifestLineInput[] {
     if (!raw) continue;
     const trayCode = normalizeScanCode(raw);
     if (!trayCode) throw new DomainError('CSSD_VALIDATION', `Kode tray ${raw} tidak valid.`);
+    const prefix = `declared-${raw}-`;
+    const components: { componentId: string; declared: number }[] = [];
+    for (const [key, entry] of form.entries()) {
+      if (!key.startsWith(prefix)) continue;
+      const count = String(entry).trim();
+      if (!/^\d+$/.test(count)) throw new DomainError('CSSD_VALIDATION', `Isi jumlah setiap komponen tray ${trayCode} dengan angka.`);
+      components.push({ componentId: key.slice(prefix.length), declared: Number(count) });
+    }
+    const declaredNote = text(form, `declaredNote-${raw}`);
+    if (components.length > 0) {
+      lines.push({ trayCode, components, declaredNote });
+      continue;
+    }
+    // Tanpa rincian dan tanpa isian total: unit menyatakan tray lengkap sesuai isi set.
+    if (!form.has(`declaredCount-${raw}`)) {
+      lines.push({ trayCode, declaredNote });
+      continue;
+    }
     const count = String(form.get(`declaredCount-${raw}`) ?? '').trim();
     if (!/^\d+$/.test(count)) throw new DomainError('CSSD_VALIDATION', `Isi jumlah komponen tray ${trayCode} dengan angka.`);
-    lines.push({ trayCode, declaredCount: Number(count) });
+    lines.push({ trayCode, declaredCount: Number(count), declaredNote });
   }
   return lines;
 }
@@ -443,8 +463,37 @@ export const inspectionAction: Action = async (_previous, form) =>
         note: text(form, `note-${id}`),
       };
     });
-    const { passed } = await recordInspection(actor, { caseCode, lines, note: text(form, 'note'), expectedVersion: int(form, 'version') });
-    return passed ? `Inspeksi ${caseCode} lulus. Kasus siap dikemas.` : `Inspeksi ${caseCode} tidak lulus. Tray kembali ke dekontaminasi.`;
+    const { passed, held, lossCodes } = await recordInspection(actor, {
+      caseCode,
+      lines,
+      note: text(form, 'note'),
+      expectedVersion: int(form, 'version'),
+    });
+    if (passed) return `Inspeksi ${caseCode} lulus. Kasus siap dikemas.`;
+    if (held) {
+      return `Inspeksi ${caseCode}: komponen kurang, tray ditahan. Kekurangan ${lossCodes.join(', ')} diteruskan ke supervisor untuk diganti atau diajukan ke pengadaan.`;
+    }
+    return `Inspeksi ${caseCode} tidak lulus. Tray kembali ke dekontaminasi.`;
+  });
+
+// ---------- Kehilangan dan kerusakan instrumen ----------
+
+export const requestReplacementAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const lossCode = text(form, 'lossCode');
+    await requestReplacement(actor, { lossCode, requestRef: text(form, 'requestRef'), expectedVersion: int(form, 'version') });
+    return `Kekurangan ${lossCode} dicatat sudah diajukan ke pengadaan.`;
+  });
+
+export const resolveLossAction: Action = async (_previous, form) =>
+  run(async (actor) => {
+    const lossCode = text(form, 'lossCode');
+    const outcome = oneOf(text(form, 'outcome'), ['REPLACED', 'FOUND'] as const);
+    const result = await resolveLoss(actor, { lossCode, outcome, note: text(form, 'note'), expectedVersion: int(form, 'version') });
+    const done = `Kekurangan ${lossCode} dicatat ${outcome === 'REPLACED' ? 'diganti' : 'ditemukan'}.`;
+    return result.released
+      ? `${done} Tray ${result.trayCode} lengkap kembali dan masuk antrean dekontaminasi (kasus ${result.caseCode}).`
+      : done;
   });
 
 export const packAction: Action = async (_previous, form) =>

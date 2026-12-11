@@ -258,6 +258,23 @@
   justify-self: start;
 }
 
+/* ---------- Rincian komponen tray dari unit ---------- */
+
+.declare summary {
+  min-height: 44px;
+}
+
+.declare[open] {
+  display: grid;
+  gap: 12px;
+}
+
+.declare__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 16px;
+}
+
 /* ---------- Inspeksi per komponen ---------- */
 
 .inspection {
