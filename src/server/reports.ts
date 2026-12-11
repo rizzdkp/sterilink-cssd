@@ -1,5 +1,6 @@
 // Laporan operasional (PRD P-15) dan ekspor CSV (P-15, P-16). Setiap angka
 // disajikan dengan pembilang dan penyebutnya, dalam periode zona fasilitas.
+import { LOSS_KIND, LOSS_ORIGIN, LOSS_STATUS } from '@/lib/labels';
 import { writeAuditEvent } from './audit';
 import { prisma } from './db';
 import type { Actor } from './identity';
@@ -469,7 +470,7 @@ export async function getReportTrend(actor: Actor, period: Period): Promise<Repo
 
 // ---------- Ekspor CSV ----------
 
-export const EXPORT_KINDS = ['turnaround', 'nonconformity', 'timeliness', 'trend', 'audit'] as const;
+export const EXPORT_KINDS = ['turnaround', 'nonconformity', 'timeliness', 'trend', 'losses', 'audit'] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
 /**
@@ -636,6 +637,47 @@ export async function buildExport(
       point.unitRejected.numerator,
       point.unitRejected.denominator,
       ratioPercentText(point.unitRejected),
+    ]);
+  } else if (kind === 'losses') {
+    // Daftar kebutuhan pengadaan: semua kekurangan yang belum selesai, ditambah yang
+    // dilaporkan dalam periode (termasuk yang sudah diganti atau ditemukan).
+    requireCapability(actor, 'loss:read');
+    const losses = await prisma.instrumentLoss.findMany({
+      where: { facilityId, OR: [{ status: { in: ['REPORTED', 'REQUESTED'] } }, { reportedAt: inPeriod }] },
+      include: { setTemplate: true, tray: true, unit: true, case: true },
+      orderBy: [{ reportedAt: 'asc' }, { code: 'asc' }],
+    });
+    header = [
+      'kode',
+      'dilaporkan_utc',
+      'set',
+      'komponen',
+      'jumlah',
+      'jenis',
+      'tray',
+      'unit',
+      'kasus',
+      'sumber_laporan',
+      'catatan',
+      'status',
+      'rujukan_pengadaan',
+      'penyelesaian',
+    ];
+    rows = losses.map((item) => [
+      item.code,
+      item.reportedAt,
+      item.setTemplate.name,
+      item.name,
+      item.quantity,
+      LOSS_KIND[item.kind],
+      item.tray.code,
+      item.unit.code,
+      item.case.code,
+      LOSS_ORIGIN[item.origin],
+      item.note,
+      LOSS_STATUS[item.status].label,
+      item.requestRef ?? '',
+      item.resolutionNote ?? '',
     ]);
   } else {
     requireCapability(actor, 'audit:read');

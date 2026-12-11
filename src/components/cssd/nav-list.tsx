@@ -9,6 +9,7 @@ import {
   ListChecksIcon,
   PackageIcon,
   PathIcon,
+  ScissorsIcon,
   SealCheckIcon,
   TrayIcon,
   TrayArrowUpIcon,
@@ -28,6 +29,7 @@ export type NavKey =
   | 'distributions'
   | 'trace'
   | 'recalls'
+  | 'losses'
   | 'reports'
   | 'audit'
   | 'admin';
@@ -57,6 +59,7 @@ const ITEMS: Record<NavKey, { label: string; href: string; icon: Icon; match: (p
   },
   trace: { label: 'Pelacakan', href: '/cssd/trace', icon: PathIcon, match: (path) => path.startsWith('/cssd/trace') },
   recalls: { label: 'Recall', href: '/cssd/recalls', icon: ArrowUUpLeftIcon, match: (path) => path.startsWith('/cssd/recalls') },
+  losses: { label: 'Instrumen Hilang', href: '/cssd/losses', icon: ScissorsIcon, match: (path) => path.startsWith('/cssd/losses') },
   reports: { label: 'Laporan', href: '/cssd/reports', icon: ChartBarIcon, match: (path) => path.startsWith('/cssd/reports') },
   audit: { label: 'Audit', href: '/cssd/audit', icon: ScrollIcon, match: (path) => path.startsWith('/cssd/audit') },
   admin: { label: 'Master', href: '/cssd/admin', icon: GearSixIcon, match: (path) => path.startsWith('/cssd/admin') },

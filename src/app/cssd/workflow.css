@@ -611,6 +611,11 @@
   border-radius: var(--radius-md);
 }
 
+/* Rincian komponen yang dibuka tidak boleh terpotong batas gulir daftar. */
+.picker__scroll:has(details[open]) {
+  max-height: none;
+}
+
 .picker__table {
   width: 100%;
   border-collapse: collapse;
@@ -658,4 +663,13 @@
   margin: 0;
   vertical-align: middle;
   accent-color: var(--primary-strong);
+}
+
+/* ---------- Kekurangan komponen ---------- */
+
+.loss-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
 }

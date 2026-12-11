@@ -22,6 +22,8 @@ export type Capability =
   | 'handover:ack'
   | 'recall:manage'
   | 'recall:ack'
+  | 'loss:read'
+  | 'loss:manage'
   | 'report:read'
   | 'audit:read'
   | 'master:manage'
@@ -32,7 +34,7 @@ export const ROLE_KEYS = ['RECEIVING', 'PACKING', 'MACHINE', 'REVIEWER', 'WAREHO
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 const STAFF_READ: Capability[] = ['queue:read', 'batch:read', 'evidence:read', 'trace:read', 'stock:read', 'handover:read', 'request:read'];
-const OVERSIGHT: Capability[] = [...STAFF_READ, 'report:read', 'audit:read'];
+const OVERSIGHT: Capability[] = [...STAFF_READ, 'report:read', 'audit:read', 'loss:read'];
 
 // Kapabilitas eksplisit per peran (PRD-MASTER bagian 4). Admin mengelola
 // master dan akun, tetapi tidak memproses atau melepas paket.
@@ -47,7 +49,7 @@ export const ROLES: Record<RoleKey, { label: string; station: string; capabiliti
     station: 'Unit pengguna',
     capabilities: ['handover:read', 'handover:ack', 'request:read', 'request:create', 'manifest:create', 'recall:ack'],
   },
-  SUPERVISOR: { label: 'Supervisor CSSD', station: 'Supervisi dan PPI', capabilities: [...OVERSIGHT, 'recall:manage'] },
+  SUPERVISOR: { label: 'Supervisor CSSD', station: 'Supervisi dan PPI', capabilities: [...OVERSIGHT, 'recall:manage', 'loss:manage'] },
   AUDITOR: { label: 'Auditor', station: 'Audit mutu', capabilities: OVERSIGHT },
   ADMIN: { label: 'Admin CSSD', station: 'Administrasi', capabilities: [...OVERSIGHT, 'master:manage', 'user:manage', 'backup:manage'] },
 };

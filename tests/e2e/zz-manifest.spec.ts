@@ -8,23 +8,28 @@ test.describe.configure({ mode: 'serial' });
 let manifestCode = '';
 let trayTerima = '';
 let trayTutup = '';
+let dinyatakan = 0;
 
 test('petugas unit membuat manifest retur berisi tray kotor', async ({ page, context }) => {
   await loginAs(context, 'UNIT');
   await page.goto('/cssd/manifests');
   await expectAccessible(page);
 
-  // Tray diambil dari layar, supaya tes tidak bergantung nomor tray latihan. Jumlah komponen
-  // terisi dari isi set; di sini diubah ke 6 supaya selisih di penerimaan bisa diuji.
+  // Tray diambil dari layar, supaya tes tidak bergantung nomor tray latihan. Isi per komponen
+  // terisi dari isi set; satu komponen dikurangi supaya selisih di penerimaan bisa diuji.
   const pilihan = page.getByRole('checkbox', { name: /^Kirim TR-/ });
   trayTerima = ((await pilihan.nth(0).getAttribute('value')) ?? '').trim();
   await pilihan.nth(0).check();
-  await expect(page.getByLabel(`Jumlah komponen ${trayTerima}`)).not.toHaveValue('');
-  await page.getByLabel(`Jumlah komponen ${trayTerima}`).fill('6');
+  const baris = page.locator('tr').filter({ has: page.getByRole('checkbox', { name: `Kirim ${trayTerima}` }) });
+  await baris.getByText(/komponen, lengkap/).click();
+  const jumlah = baris.getByRole('spinbutton', { name: new RegExp(`^Jumlah .+ di ${trayTerima}$`) });
+  const isi = await jumlah.evaluateAll((inputs) => inputs.map((input) => Number((input as HTMLInputElement).value)));
+  await jumlah.first().fill(String(isi[0]! - 1));
+  await baris.getByLabel(`Keterangan kurang ${trayTerima}`).fill('Tertinggal di kamar operasi 3');
+  dinyatakan = isi.reduce((sum, value) => sum + value, 0) - 1;
   if ((await pilihan.count()) > 1) {
     trayTutup = ((await pilihan.nth(1).getAttribute('value')) ?? '').trim();
     await pilihan.nth(1).check();
-    await page.getByLabel(`Jumlah komponen ${trayTutup}`).fill('6');
   }
   await page.getByRole('button', { name: 'Kirim tray terpilih ke CSSD' }).click();
 
@@ -48,9 +53,11 @@ test('operator penerimaan menerima tray dari manifest, selisih wajib catatan', a
 
   // Jumlah berbeda tanpa catatan ditolak.
   const baris = manifest.locator('li.case-row').filter({ hasText: trayTerima }).first();
-  await baris.getByLabel(`Jumlah aktual ${trayTerima}`).fill('5');
+  // Penerimaan melihat komponen yang dinyatakan kurang oleh unit.
+  await expect(baris).toContainText('Unit menyatakan kurang');
+  await baris.getByLabel(`Jumlah aktual ${trayTerima}`).fill(String(dinyatakan - 1));
   await baris.getByRole('button', { name: 'Terima tray' }).click();
-  await expect(rejection(page)).toContainText('berbeda dari yang dinyatakan unit (6)');
+  await expect(rejection(page)).toContainText(`berbeda dari yang dinyatakan unit (${dinyatakan})`);
 
   await baris.getByLabel(`Kondisi ${trayTerima}`).fill('Kurang satu komponen');
   await baris.getByRole('button', { name: 'Terima tray' }).click();

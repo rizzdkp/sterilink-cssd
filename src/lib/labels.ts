@@ -1,6 +1,9 @@
 import type {
   CaseStatus,
   LineOutcome,
+  LossKind,
+  LossOrigin,
+  LossStatus,
   PackagePosition,
   QualityStatus,
   RecallItemStatus,
@@ -13,6 +16,21 @@ export const CASE_STATUS: Record<CaseStatus, { label: string; tone: Tone }> = {
   INSPECTION: { label: 'Menunggu inspeksi', tone: 'progress' },
   PACKING: { label: 'Siap dikemas', tone: 'wait' },
   PACKAGED: { label: 'Dikemas', tone: 'pass' },
+  INCOMPLETE: { label: 'Ditahan: komponen kurang', tone: 'hold' },
+};
+
+export const LOSS_STATUS: Record<LossStatus, { label: string; tone: Tone }> = {
+  REPORTED: { label: 'Dilaporkan', tone: 'hold' },
+  REQUESTED: { label: 'Diajukan pengadaan', tone: 'wait' },
+  REPLACED: { label: 'Diganti', tone: 'pass' },
+  FOUND: { label: 'Ditemukan', tone: 'pass' },
+};
+
+export const LOSS_KIND: Record<LossKind, string> = { MISSING: 'Hilang', DAMAGED: 'Rusak' };
+
+export const LOSS_ORIGIN: Record<LossOrigin, string> = {
+  UNIT: 'Dilaporkan unit saat kirim',
+  INSPECTION: 'Ditemukan saat inspeksi CSSD',
 };
 
 export const POSITION: Record<PackagePosition, string> = {
@@ -66,3 +84,8 @@ export const MANIFEST_LINE: Record<'PENDING' | 'RECEIVED' | 'NOT_ARRIVED', { lab
   RECEIVED: { label: 'Diterima', tone: 'pass' },
   NOT_ARRIVED: { label: 'Tidak tiba', tone: 'hold' },
 };
+
+/** Ringkasan satu kekurangan untuk dibaca petugas, misalnya "Gagang pisau no. 3: 1 hilang". */
+export function lossSummary(loss: { name: string; quantity: number; kind: keyof typeof LOSS_KIND }) {
+  return `${loss.name}: ${loss.quantity} ${LOSS_KIND[loss.kind].toLowerCase()}`;
+}

@@ -72,6 +72,28 @@ enum CaseStatus {
   INSPECTION
   PACKING
   PACKAGED
+  // Inspeksi menemukan komponen hilang atau rusak: tray ditahan sampai supervisor
+  // mencatat semua komponen itu diganti atau ditemukan.
+  INCOMPLETE
+}
+
+// Jenis kekurangan komponen yang ditemukan.
+enum LossKind {
+  MISSING
+  DAMAGED
+}
+
+// Siapa yang pertama menyatakan kekurangan: unit saat mengirim tray, atau CSSD saat inspeksi.
+enum LossOrigin {
+  UNIT
+  INSPECTION
+}
+
+enum LossStatus {
+  REPORTED
+  REQUESTED
+  REPLACED
+  FOUND
 }
 
 enum StepOutcome {
@@ -242,22 +264,23 @@ model Facility {
   // Ambang peringatan paket segera kedaluwarsa (hari), diisi RS di Master; null bila belum diatur.
   expiryWarningDays Int?
   createdAt         DateTime           @default(now())
-  units        Unit[]
-  setTemplates SetTemplate[]
-  loads        Load[]
-  packages     Package[]
-  trays        Tray[]
-  devices      Device[]
-  locations    Location[]
-  cases        ReprocessingCase[]
-  handovers    Handover[]
-  recalls      Recall[]
-  auditEvents  AuditEvent[]
-  counters     Counter[]
-  users        User[]
-  policies     MonitoringPolicy[]
-  requests     UnitRequest[]
-  manifests    ReturnManifest[]
+  units             Unit[]
+  setTemplates      SetTemplate[]
+  loads             Load[]
+  packages          Package[]
+  trays             Tray[]
+  devices           Device[]
+  locations         Location[]
+  cases             ReprocessingCase[]
+  handovers         Handover[]
+  recalls           Recall[]
+  auditEvents       AuditEvent[]
+  counters          Counter[]
+  users             User[]
+  policies          MonitoringPolicy[]
+  requests          UnitRequest[]
+  manifests         ReturnManifest[]
+  losses            InstrumentLoss[]
 }
 
 // Nomor urut kode terbaca manusia (BT, PK, KS, ST, RC, RQ) per fasilitas.
@@ -285,27 +308,29 @@ model Unit {
   users      User[]
   requests   UnitRequest[]
   manifests  ReturnManifest[]
+  losses     InstrumentLoss[]
 
   @@unique([facilityId, code])
 }
 
 model SetTemplate {
-  id            String        @id @default(uuid())
+  id            String           @id @default(uuid())
   facilityId    String
-  facility      Facility      @relation(fields: [facilityId], references: [id])
+  facility      Facility         @relation(fields: [facilityId], references: [id])
   code          String
   name          String
   description   String
   // Masa simpan paket steril (hari) sesuai SOP kemasan RS.
   shelfLifeDays Int
-  active        Boolean       @default(true)
+  active        Boolean          @default(true)
   // Penanda perubahan bersamaan di layar Master (expectedVersion), bukan versi resep.
-  version       Int           @default(1)
+  version       Int              @default(1)
   recipes       SetRecipe[]
   loads         Load[]
   trays         Tray[]
   packages      Package[]
   requests      UnitRequest[]
+  losses        InstrumentLoss[]
 
   @@unique([facilityId, code])
 }
@@ -328,13 +353,15 @@ model SetRecipe {
 
 // Isi set per komponen dalam satu versi resep: dasar penerimaan dan inspeksi.
 model SetComponent {
-  id        String           @id @default(uuid())
+  id        String                  @id @default(uuid())
   recipeId  String
-  recipe    SetRecipe        @relation(fields: [recipeId], references: [id])
+  recipe    SetRecipe               @relation(fields: [recipeId], references: [id])
   name      String
   quantity  Int
   sortOrder Int
   lines     InspectionLine[]
+  declared  ManifestLineComponent[]
+  losses    InstrumentLoss[]
 
   @@index([recipeId, sortOrder])
 }
@@ -368,6 +395,7 @@ model Tray {
   cases         ReprocessingCase[]
   packages      Package[]
   manifestLines ReturnManifestLine[]
+  losses        InstrumentLoss[]
 
   @@unique([facilityId, code])
 }
@@ -489,24 +517,42 @@ model ReturnManifest {
 }
 
 model ReturnManifestLine {
-  id            String              @id @default(uuid())
+  id            String                  @id @default(uuid())
   manifestId    String
-  manifest      ReturnManifest      @relation(fields: [manifestId], references: [id])
+  manifest      ReturnManifest          @relation(fields: [manifestId], references: [id])
   trayId        String
-  tray          Tray                @relation(fields: [trayId], references: [id])
+  tray          Tray                    @relation(fields: [trayId], references: [id])
   // Jumlah komponen yang dinyatakan unit saat retur.
   declaredCount Int
-  outcome       ManifestLineOutcome @default(PENDING)
+  outcome       ManifestLineOutcome     @default(PENDING)
   // Kasus yang terbuka saat tray diterima lewat baris ini.
-  caseId        String?             @unique
-  case          ReprocessingCase?   @relation(fields: [caseId], references: [id])
+  caseId        String?                 @unique
+  case          ReprocessingCase?       @relation(fields: [caseId], references: [id])
   // Catatan selisih saat diterima, atau alasan tray tidak tiba.
   note          String?
+  // Keterangan unit bila ada komponen yang kurang saat dikirim.
+  declaredNote  String?
   closedBy      String?
   closedAt      DateTime?
+  components    ManifestLineComponent[]
 
   @@unique([manifestId, trayId])
   @@index([trayId, outcome])
+}
+
+// Jumlah per komponen yang dinyatakan unit saat retur. Nama dan jumlah harapan disalin
+// dari versi resep yang berlaku saat manifest dibuat.
+model ManifestLineComponent {
+  id          String             @id @default(uuid())
+  lineId      String
+  line        ReturnManifestLine @relation(fields: [lineId], references: [id])
+  componentId String
+  component   SetComponent       @relation(fields: [componentId], references: [id])
+  name        String
+  expected    Int
+  declared    Int
+
+  @@unique([lineId, componentId])
 }
 
 // ---------- Proses ----------
@@ -536,6 +582,7 @@ model ReprocessingCase {
   cleaningRuns   CleaningRun[]
   inspections    Inspection[]
   packages       Package[]
+  losses         InstrumentLoss[]
   // Baris manifest retur yang membuka kasus ini, bila tray datang lewat manifest.
   manifestLine   ReturnManifestLine?
 
@@ -573,6 +620,7 @@ model Inspection {
   actorId     String
   occurredAt  DateTime         @default(now())
   lines       InspectionLine[]
+  losses      InstrumentLoss[]
 
   @@index([caseId])
   @@index([occurredAt])
@@ -593,6 +641,49 @@ model InspectionLine {
   note         String?
 
   @@index([inspectionId])
+}
+
+// Kekurangan komponen (hilang atau rusak) yang ditemukan saat inspeksi. Menjadi dasar
+// daftar kebutuhan pengadaan; tray kasusnya ditahan sampai semua kekurangan selesai.
+model InstrumentLoss {
+  id             String           @id @default(uuid())
+  facilityId     String
+  facility       Facility         @relation(fields: [facilityId], references: [id])
+  code           String
+  caseId         String
+  case           ReprocessingCase @relation(fields: [caseId], references: [id])
+  inspectionId   String
+  inspection     Inspection       @relation(fields: [inspectionId], references: [id])
+  trayId         String
+  tray           Tray             @relation(fields: [trayId], references: [id])
+  setTemplateId  String
+  setTemplate    SetTemplate      @relation(fields: [setTemplateId], references: [id])
+  // Unit yang memakai tray sebelum dikirim ke CSSD (unit asal kasus).
+  unitId         String
+  unit           Unit             @relation(fields: [unitId], references: [id])
+  componentId    String
+  component      SetComponent     @relation(fields: [componentId], references: [id])
+  name           String
+  quantity       Int
+  kind           LossKind
+  origin         LossOrigin
+  status         LossStatus       @default(REPORTED)
+  note           String
+  reportedBy     String
+  reportedAt     DateTime         @default(now())
+  // Nomor atau rujukan pengajuan pengadaan RS, bila ada.
+  requestRef     String?
+  requestedBy    String?
+  requestedAt    DateTime?
+  resolutionNote String?
+  resolvedBy     String?
+  resolvedAt     DateTime?
+  version        Int              @default(1)
+
+  @@unique([facilityId, code])
+  @@index([facilityId, status])
+  @@index([caseId])
+  @@index([trayId])
 }
 
 model Load {

@@ -283,7 +283,55 @@ async function openCase(
 
 export interface ManifestLineInput {
   trayCode: string;
-  declaredCount: number;
+  /** Jumlah total; dipakai bila unit tidak merinci per komponen. */
+  declaredCount?: number;
+  /** Jumlah per komponen isi set; komponen yang tidak disebut dianggap lengkap. */
+  components?: { componentId: string; declared: number }[];
+  /** Keterangan unit, wajib bila ada komponen yang kurang. */
+  declaredNote?: string;
+}
+
+type DeclaredComponent = { componentId: string; name: string; expected: number; declared: number };
+
+/**
+ * Rincian per komponen yang dinyatakan unit, diperiksa terhadap isi set yang berlaku.
+ * Komponen yang tidak disebut dianggap lengkap, jadi unit cukup mengubah yang kurang.
+ */
+function declareComponents(
+  trayCode: string,
+  recipe: { name: string; id: string; quantity: number }[],
+  input: { componentId: string; declared: number }[],
+  note: string | null,
+): DeclaredComponent[] {
+  for (const item of input) {
+    if (!recipe.some((component) => component.id === item.componentId)) {
+      throw new DomainError(
+        'CSSD_VALIDATION',
+        `Daftar komponen tray ${trayCode} tidak cocok dengan isi set. Muat ulang halaman lalu isi lagi.`,
+      );
+    }
+  }
+  const rows = recipe.map((component) => {
+    const declared = input.find((item) => item.componentId === component.id)?.declared ?? component.quantity;
+    if (!Number.isInteger(declared) || declared < 0) {
+      throw new DomainError('CSSD_VALIDATION', `Jumlah ${component.name} di tray ${trayCode} harus angka 0 atau lebih.`);
+    }
+    if (declared > component.quantity) {
+      throw new DomainError(
+        'CSSD_VALIDATION',
+        `Jumlah ${component.name} di tray ${trayCode} (${declared}) melebihi isi set (${component.quantity}). Pisahkan instrumen yang bukan milik set ini.`,
+      );
+    }
+    return { componentId: component.id, name: component.name, expected: component.quantity, declared };
+  });
+  const short = rows.filter((row) => row.declared < row.expected);
+  if (short.length > 0 && (!note || note.length < 3)) {
+    throw new DomainError(
+      'CSSD_VALIDATION',
+      `Tray ${trayCode} kurang ${short.map((row) => `${row.name} ${row.expected - row.declared}`).join(', ')}. Tulis keterangan, misalnya di mana terakhir dipakai.`,
+    );
+  }
+  return rows;
 }
 
 const MAX_MANIFEST_LINES = 50;
@@ -301,10 +349,15 @@ export async function createReturnManifest(actor: Actor, input: { lines: Manifes
   if (input.lines.length > MAX_MANIFEST_LINES) {
     throw new DomainError('CSSD_VALIDATION', `Maksimal ${MAX_MANIFEST_LINES} tray per manifest. Pecah menjadi beberapa manifest.`);
   }
-  const lines = input.lines.map((item) => ({ trayCode: item.trayCode.trim().toUpperCase(), declaredCount: item.declaredCount }));
+  const lines = input.lines.map((item) => ({
+    trayCode: item.trayCode.trim().toUpperCase(),
+    declaredCount: item.declaredCount,
+    components: item.components,
+    declaredNote: item.declaredNote?.trim().slice(0, 300) || null,
+  }));
   const seen = new Set<string>();
   for (const item of lines) {
-    if (!Number.isInteger(item.declaredCount) || item.declaredCount < 0 || item.declaredCount > 999) {
+    if (item.declaredCount !== undefined && (!Number.isInteger(item.declaredCount) || item.declaredCount < 0 || item.declaredCount > 999)) {
       throw new DomainError('CSSD_VALIDATION', `Jumlah komponen tray ${item.trayCode} harus angka 0 sampai 999.`);
     }
     if (seen.has(item.trayCode)) throw new DomainError('CSSD_VALIDATION', `Tray ${item.trayCode} tercantum dua kali.`);
@@ -313,9 +366,18 @@ export async function createReturnManifest(actor: Actor, input: { lines: Manifes
   const note = input.note?.trim().slice(0, 500) || null;
 
   return prisma.$transaction(async (tx) => {
-    const rows: { trayId: string; trayCode: string; declaredCount: number }[] = [];
+    const rows: {
+      trayId: string;
+      trayCode: string;
+      declaredCount: number;
+      declaredNote: string | null;
+      components: DeclaredComponent[];
+    }[] = [];
     for (const item of lines) {
-      const tray = await tx.tray.findUnique({ where: { facilityId_code: { facilityId: actor.facilityId, code: item.trayCode } } });
+      const tray = await tx.tray.findUnique({
+        where: { facilityId_code: { facilityId: actor.facilityId, code: item.trayCode } },
+        include: { setTemplate: { include: { recipes: currentRecipe } } },
+      });
       if (!tray || !tray.active) throw new DomainError('CSSD_NOT_FOUND', `Tray ${item.trayCode} tidak dikenal di fasilitas ini.`);
 
       // Posisi fisik tray: unit tujuan paket terakhir yang sudah diterima, atau unit pemiliknya.
@@ -340,7 +402,13 @@ export async function createReturnManifest(actor: Actor, input: { lines: Manifes
       if (livePackage) {
         throw new DomainError('CSSD_TRAY_BUSY', `Tray ${tray.code} tercatat sebagai paket ${livePackage.code} yang belum diterima unit.`);
       }
-      rows.push({ trayId: tray.id, trayCode: tray.code, declaredCount: item.declaredCount });
+      // Rincian per komponen bila unit mengisinya; selain itu jumlah total (atau isi set lengkap).
+      const recipe = tray.setTemplate.recipes[0]?.components ?? [];
+      const components = item.components ? declareComponents(tray.code, recipe, item.components, item.declaredNote) : [];
+      const declaredCount = item.components
+        ? components.reduce((sum, row) => sum + row.declared, 0)
+        : (item.declaredCount ?? expectedComponents(recipe));
+      rows.push({ trayId: tray.id, trayCode: tray.code, declaredCount, declaredNote: item.declaredNote, components });
     }
 
     const code = await nextCode(tx, actor.facilityId, 'RT');
@@ -351,7 +419,16 @@ export async function createReturnManifest(actor: Actor, input: { lines: Manifes
         originUnitId: unitId,
         note,
         createdBy: actor.id,
-        lines: { create: rows.map((row) => ({ trayId: row.trayId, declaredCount: row.declaredCount })) },
+        lines: {
+          create: rows.map((row) => ({
+            trayId: row.trayId,
+            declaredCount: row.declaredCount,
+            declaredNote: row.declaredNote,
+            components: {
+              create: row.components.map(({ componentId, name, expected, declared }) => ({ componentId, name, expected, declared })),
+            },
+          })),
+        },
       },
     });
     await audit(
@@ -361,7 +438,15 @@ export async function createReturnManifest(actor: Actor, input: { lines: Manifes
       'MANIFEST',
       code,
       rows.map((row) => row.trayCode),
-      `${rows.length} tray dari ${actor.unitCode}: ${rows.map((row) => `${row.trayCode} (${row.declaredCount} komponen)`).join(', ')}.${note ? ` ${note}` : ''}`,
+      `${rows.length} tray dari ${actor.unitCode}: ${rows
+        .map((row) => {
+          const short = row.components.filter((item) => item.declared < item.expected);
+          const detail = short.length
+            ? `, kurang ${short.map((item) => `${item.name} ${item.expected - item.declared}`).join(', ')}: ${row.declaredNote}`
+            : '';
+          return `${row.trayCode} (${row.declaredCount} komponen${detail})`;
+        })
+        .join('; ')}.${note ? ` ${note}` : ''}`,
     );
     return created;
   });
@@ -511,7 +596,15 @@ const CONDITION_NAME = { OK: 'baik', DAMAGED: 'rusak', MISSING: 'hilang' } as co
 
 /**
  * Inspeksi satu baris per komponen set (PRD P-08). Lulus hanya bila setiap
- * komponen lengkap dan kondisinya baik; selain itu tray kembali ke proses ulang.
+ * komponen lengkap dan kondisinya baik.
+ *
+ * Jumlah aktual adalah jumlah yang ada dan layak pakai. Bila kurang dari isi set
+ * (hilang atau rusak), setiap kekurangan dicatat sebagai `InstrumentLoss` untuk
+ * ditindaklanjuti supervisor (diganti, ditemukan, atau diajukan ke pengadaan) dan
+ * tray ditahan: tidak bisa dikemas sampai semua kekurangannya selesai. Kekurangan
+ * yang sudah dinyatakan unit di manifest retur dicatat berasal dari unit; sisanya
+ * ditemukan saat inspeksi. Masalah lain (jumlah lebih dari isi set) mengembalikan
+ * tray ke dekontaminasi seperti sebelumnya.
  */
 export async function recordInspection(
   actor: Actor,
@@ -535,6 +628,13 @@ export async function recordInspection(
         throw new DomainError('CSSD_VALIDATION', `Jumlah aktual ${component.name} harus angka 0 sampai 999.`);
       }
       if (!(line.condition in CONDITION_NAME)) throw new DomainError('CSSD_VALIDATION', 'Kondisi komponen tidak valid.');
+      const shortfall = Math.max(component.quantity - line.actual, 0);
+      if (line.condition !== 'OK' && shortfall === 0) {
+        throw new DomainError(
+          'CSSD_VALIDATION',
+          `${component.name} ditandai ${CONDITION_NAME[line.condition]}, tetapi jumlah aktual sama dengan isi set. Isi jumlah yang ada dan layak pakai.`,
+        );
+      }
       const problem = line.condition !== 'OK' || line.actual !== component.quantity;
       const note = line.note?.trim() || null;
       if (problem && (!note || note.length < 3)) {
@@ -543,13 +643,14 @@ export async function recordInspection(
           `${component.name}: ${line.actual} dari ${component.quantity}, kondisi ${CONDITION_NAME[line.condition]}. Isi catatan untuk komponen ini.`,
         );
       }
-      return { component, line, problem, note };
+      return { component, line, problem, shortfall, note };
     });
 
     const passed = lines.every((item) => !item.problem);
+    const short = lines.filter((item) => item.shortfall > 0);
     const actualCount = lines.reduce((sum, item) => sum + item.line.actual, 0);
     const note = input.note?.trim() || null;
-    await tx.inspection.create({
+    const inspection = await tx.inspection.create({
       data: {
         caseId: found.id,
         recipeId: found.recipeId,
@@ -569,22 +670,159 @@ export async function recordInspection(
         },
       },
     });
+
+    // Kekurangan yang sudah dinyatakan unit saat mengirim tray (bila lewat manifest).
+    const declared = short.length
+      ? await tx.manifestLineComponent.findMany({
+          where: { line: { caseId: found.id } },
+          include: { line: { select: { declaredNote: true } } },
+        })
+      : [];
+    const lossCodes: string[] = [];
+    for (const item of short) {
+      const statement = declared.find((row) => row.componentId === item.component.id || row.name === item.component.name);
+      const fromUnit = Math.min(item.shortfall, statement ? Math.max(statement.expected - statement.declared, 0) : 0);
+      const parts = [
+        { origin: 'UNIT' as const, quantity: fromUnit },
+        { origin: 'INSPECTION' as const, quantity: item.shortfall - fromUnit },
+      ].filter((part) => part.quantity > 0);
+      for (const part of parts) {
+        const code = await nextCode(tx, actor.facilityId, 'KH');
+        await tx.instrumentLoss.create({
+          data: {
+            facilityId: actor.facilityId,
+            code,
+            caseId: found.id,
+            inspectionId: inspection.id,
+            trayId: found.trayId,
+            setTemplateId: found.tray.setTemplateId,
+            unitId: found.originUnitId,
+            componentId: item.component.id,
+            name: item.component.name,
+            quantity: part.quantity,
+            kind: item.line.condition === 'DAMAGED' ? 'DAMAGED' : 'MISSING',
+            origin: part.origin,
+            // Kekurangan yang dinyatakan unit membawa keterangan unit (misalnya tempat terakhir dipakai).
+            note: (part.origin === 'UNIT' ? statement?.line.declaredNote : null) || item.note || '',
+            reportedBy: actor.id,
+          },
+        });
+        lossCodes.push(code);
+      }
+    }
+
+    // Lulus: siap dikemas. Ada kekurangan: tray ditahan. Masalah lain: proses ulang.
+    const status = passed ? 'PACKING' : short.length > 0 ? 'INCOMPLETE' : 'RECEIVED';
     await tx.reprocessingCase.update({
       where: { id: found.id },
-      // Gagal inspeksi mengembalikan tray ke dekontaminasi (proses ulang).
-      data: { status: passed ? 'PACKING' : 'RECEIVED', actualCount, version: { increment: 1 } },
+      data: { status, actualCount, version: { increment: 1 } },
     });
     const problems = lines.filter((item) => item.problem).map((item) => `${item.component.name}: ${item.note}`);
     await audit(
       tx,
       actor,
-      passed ? 'Inspeksi lulus' : 'Inspeksi gagal, proses ulang',
+      passed ? 'Inspeksi lulus' : status === 'INCOMPLETE' ? 'Inspeksi gagal, tray ditahan' : 'Inspeksi gagal, proses ulang',
       'CASE',
       found.code,
-      [found.tray.code],
-      `Komponen ${actualCount} dari ${found.expectedCount}.${problems.length ? ` ${problems.join('; ')}.` : ''}${note ? ` ${note}` : ''}`,
+      [found.tray.code, ...lossCodes],
+      `Komponen ${actualCount} dari ${found.expectedCount}.${problems.length ? ` ${problems.join('; ')}.` : ''}${lossCodes.length ? ` Kekurangan dicatat: ${lossCodes.join(', ')}.` : ''}${note ? ` ${note}` : ''}`,
     );
-    return { passed };
+    return { passed, held: status === 'INCOMPLETE', lossCodes };
+  });
+}
+
+// ---------- Kehilangan dan kerusakan instrumen ----------
+
+async function loadLoss(tx: Tx, actor: Actor, code: string, expectedVersion: number) {
+  const loss = await tx.instrumentLoss.findUnique({
+    where: { facilityId_code: { facilityId: actor.facilityId, code: code.trim().toUpperCase() } },
+    include: { case: true, tray: true },
+  });
+  if (!loss) throw new DomainError('CSSD_NOT_FOUND', `Catatan kekurangan ${code} tidak ditemukan.`);
+  if (loss.version !== expectedVersion) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+  if (loss.status === 'REPLACED' || loss.status === 'FOUND') {
+    throw new DomainError('CSSD_INVALID_STATE', `Kekurangan ${loss.code} sudah selesai.`);
+  }
+  return loss;
+}
+
+async function saveLoss(tx: Tx, loss: { id: string; version: number }, data: Prisma.InstrumentLossUpdateManyMutationInput) {
+  const saved = await tx.instrumentLoss.updateMany({
+    where: { id: loss.id, version: loss.version },
+    data: { ...data, version: { increment: 1 } },
+  });
+  if (saved.count === 0) throw new DomainError('CSSD_VERSION_CONFLICT', CONFLICT_MESSAGE);
+}
+
+/** Supervisor mencatat kekurangan sudah diajukan ke pengadaan RS, dengan nomor pengajuan bila ada. */
+export async function requestReplacement(actor: Actor, input: { lossCode: string; requestRef?: string; expectedVersion: number }) {
+  requireCapability(actor, 'loss:manage');
+  return prisma.$transaction(async (tx) => {
+    const loss = await loadLoss(tx, actor, input.lossCode, input.expectedVersion);
+    if (loss.status !== 'REPORTED') throw new DomainError('CSSD_INVALID_STATE', `Kekurangan ${loss.code} sudah diajukan ke pengadaan.`);
+    const requestRef = input.requestRef?.trim().slice(0, 80) || null;
+    await saveLoss(tx, loss, { status: 'REQUESTED', requestRef, requestedBy: actor.id, requestedAt: new Date() });
+    await audit(
+      tx,
+      actor,
+      'Kekurangan diajukan ke pengadaan',
+      'LOSS',
+      loss.code,
+      [loss.tray.code, loss.case.code],
+      `${loss.name}, jumlah ${loss.quantity}.${requestRef ? ` Rujukan ${requestRef}.` : ''}`,
+    );
+  });
+}
+
+/**
+ * Supervisor menutup kekurangan: komponen diganti (stok cadangan atau hasil pengadaan)
+ * atau ditemukan kembali. Bila semua kekurangan kasus itu selesai, tray kembali ke
+ * dekontaminasi, karena komponen pengganti atau yang ditemukan belum ikut diproses.
+ */
+export async function resolveLoss(
+  actor: Actor,
+  input: { lossCode: string; outcome: 'REPLACED' | 'FOUND'; note: string; expectedVersion: number },
+) {
+  requireCapability(actor, 'loss:manage');
+  if (input.outcome !== 'REPLACED' && input.outcome !== 'FOUND') throw new DomainError('CSSD_VALIDATION', 'Pilih diganti atau ditemukan.');
+  const note = requireText(
+    input.note,
+    input.outcome === 'REPLACED'
+      ? 'Tulis asal komponen pengganti, misalnya stok cadangan atau nomor penerimaan barang.'
+      : 'Tulis di mana komponen ditemukan.',
+  );
+  return prisma.$transaction(async (tx) => {
+    const loss = await loadLoss(tx, actor, input.lossCode, input.expectedVersion);
+    await saveLoss(tx, loss, { status: input.outcome, resolutionNote: note, resolvedBy: actor.id, resolvedAt: new Date() });
+    await audit(
+      tx,
+      actor,
+      input.outcome === 'REPLACED' ? 'Komponen diganti' : 'Komponen ditemukan',
+      'LOSS',
+      loss.code,
+      [loss.tray.code, loss.case.code],
+      `${loss.name}, jumlah ${loss.quantity}: ${note}`,
+    );
+
+    const open = await tx.instrumentLoss.count({ where: { caseId: loss.caseId, status: { in: ['REPORTED', 'REQUESTED'] } } });
+    let released = false;
+    if (open === 0 && loss.case.status === 'INCOMPLETE') {
+      await tx.reprocessingCase.update({
+        where: { id: loss.caseId },
+        data: { status: 'RECEIVED', version: { increment: 1 } },
+      });
+      await audit(
+        tx,
+        actor,
+        'Tray lengkap kembali, proses ulang',
+        'CASE',
+        loss.case.code,
+        [loss.tray.code, loss.code],
+        'Semua kekurangan selesai. Tray kembali ke dekontaminasi sebelum diinspeksi ulang.',
+      );
+      released = true;
+    }
+    return { released, caseCode: loss.case.code, trayCode: loss.tray.code };
   });
 }
 

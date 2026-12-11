@@ -6,7 +6,7 @@ import { NoAccess } from '@/components/cssd/no-access';
 import { PageHeader } from '@/components/cssd/page-header';
 import { Tag } from '@/components/cssd/status-tag';
 import { formatDate, formatTime } from '@/lib/format';
-import { CASE_STATUS } from '@/lib/labels';
+import { CASE_STATUS, LOSS_STATUS, lossSummary } from '@/lib/labels';
 import { cleaningAction, inspectionAction, packAction, receiveTrayAction } from '@/server/actions';
 import { can, getActor } from '@/server/identity';
 import { getReceivingData } from '@/server/pages';
@@ -21,12 +21,14 @@ function CaseActions({
   canClean,
   canInspect,
   canPack,
+  canSeeLosses,
   lastLot,
 }: {
   row: CaseRow;
   canClean: boolean;
   canInspect: boolean;
   canPack: boolean;
+  canSeeLosses: boolean;
   lastLot: string;
 }) {
   const hidden = (
@@ -35,6 +37,30 @@ function CaseActions({
       <input type="hidden" name="version" value={row.version} />
     </>
   );
+
+  if (row.status === 'INCOMPLETE') {
+    // Tray ditahan: tidak ada aksi operator sampai supervisor mencatat penggantian.
+    return (
+      <div className="stack">
+        <ul className="loss-list">
+          {row.losses.map((loss) => (
+            <li key={loss.id}>
+              <span className="strong num">{loss.code}</span> {lossSummary(loss)}, {LOSS_STATUS[loss.status].label.toLowerCase()}
+            </li>
+          ))}
+        </ul>
+        <p className="hint-hold">
+          Tray ditahan sampai supervisor mencatat komponennya diganti atau ditemukan, lalu kembali ke dekontaminasi.
+          {canSeeLosses ? (
+            <>
+              {' '}
+              <Link href="/cssd/losses">Buka Instrumen Hilang</Link>
+            </>
+          ) : null}
+        </p>
+      </div>
+    );
+  }
 
   if (row.status === 'RECEIVED') {
     if (!canClean) return <p className="muted">Menunggu operator zona kotor.</p>;
@@ -63,6 +89,10 @@ function CaseActions({
       // Satu baris per komponen (PRD P-08): lulus hanya bila semua lengkap dan baik.
       <ActionForm action={inspectionAction} className="inspection">
         {hidden}
+        <p className="muted">
+          Isi jumlah yang ada dan layak pakai. Bila kurang karena hilang atau rusak, kekurangannya diteruskan ke supervisor dan tray ditahan
+          sampai komponennya diganti.
+        </p>
         <div className="picker__scroll" tabIndex={0} role="region" aria-label={`Checklist komponen ${row.code}`}>
           <table className="picker__table inspection__table">
             <thead>
@@ -71,7 +101,7 @@ function CaseActions({
                 <th scope="col" className="num">
                   Harapan
                 </th>
-                <th scope="col">Aktual</th>
+                <th scope="col">Aktual (layak pakai)</th>
                 <th scope="col">Kondisi</th>
                 <th scope="col">Catatan (wajib bila kurang atau tidak baik)</th>
               </tr>
@@ -243,11 +273,11 @@ export default async function ReceivingPage() {
                           Dari {row.originUnit.code}, resep versi {row.recipe.version}, komponen {row.actualCount} dari {row.expectedCount}
                           {row.conditionNote ? `. ${row.conditionNote}` : ''}
                         </span>
-                        {failedRuns > 0 || lastInspection?.outcome === 'FAIL' ? (
+                        {failedRuns > 0 || (lastInspection?.outcome === 'FAIL' && row.status !== 'INCOMPLETE') ? (
                           <span className="hint-hold">
                             {failedRuns > 0 ? `${failedRuns} percobaan dekontaminasi gagal. ` : ''}
-                            {lastInspection?.outcome === 'FAIL'
-                              ? `Inspeksi terakhir gagal: ${lastInspection.note ?? 'tanpa catatan'}.`
+                            {lastInspection?.outcome === 'FAIL' && row.status !== 'INCOMPLETE'
+                              ? `Inspeksi terakhir gagal${lastInspection.note ? `: ${lastInspection.note}` : ''}.`
                               : ''}
                           </span>
                         ) : null}
@@ -260,7 +290,14 @@ export default async function ReceivingPage() {
                         </span>
                       </div>
                     </div>
-                    <CaseActions row={row} canClean={canClean} canInspect={canInspect} canPack={canPack} lastLot={lastLot} />
+                    <CaseActions
+                      row={row}
+                      canClean={canClean}
+                      canInspect={canInspect}
+                      canPack={canPack}
+                      canSeeLosses={can(actor, 'loss:read')}
+                      lastLot={lastLot}
+                    />
                   </li>
                 );
               })}

@@ -28,6 +28,7 @@ import {
   recordUsage,
   releaseReservations,
   reservePackages,
+  resolveLoss,
   resolveOccurredAt,
   setDeviceStatus,
   startCycle,
@@ -299,6 +300,11 @@ describe('T05 dan P-08: inspeksi per komponen dan proses ulang', () => {
     lines[0] = { ...lines[0]!, note: 'Gagang pisau tidak ada di tray' };
     const failed = await recordInspection(packing, { caseCode: created.code, lines, expectedVersion: 3 });
     expect(failed.passed).toBe(false);
+    // Komponen hilang: tray ditahan sampai supervisor mencatat penggantinya, lalu proses ulang.
+    expect(failed.held).toBe(true);
+    expect((await prisma.reprocessingCase.findFirstOrThrow({ where: { code: created.code } })).status).toBe('INCOMPLETE');
+    const [loss] = failed.lossCodes;
+    await resolveLoss(supervisor, { lossCode: loss!, outcome: 'REPLACED', note: 'Stok cadangan CSSD', expectedVersion: 1 });
     expect((await prisma.reprocessingCase.findFirstOrThrow({ where: { code: created.code } })).status).toBe('RECEIVED');
 
     await recordCleaning(receiving, { caseCode: created.code, outcome: 'PASS', expectedVersion: await caseVersion(created.code) });
